@@ -1,10 +1,10 @@
 import os
-import time
 import traceback
 
 from flask import Flask, request, jsonify, render_template
 from google import genai
 from gradio_client import Client
+
 
 app = Flask(__name__)
 
@@ -44,6 +44,7 @@ GEMINI_MODEL = "gemini-3.8-flash"
 gemini_client = None
 
 if GEMINI_API_KEY:
+
     gemini_client = genai.Client(
         api_key=GEMINI_API_KEY
     )
@@ -55,6 +56,7 @@ if GEMINI_API_KEY:
 
 @app.route("/")
 def home():
+
     return render_template("index.html")
 
 
@@ -71,12 +73,18 @@ def complete_prompt():
 
         prompt = data.get("prompt", "").strip()
 
+
+        # Validate input
+
         if not prompt:
 
             return jsonify({
                 "success": False,
                 "error": "Please enter a project idea."
             }), 400
+
+
+        # Validate API key
 
         if not gemini_client:
 
@@ -102,52 +110,42 @@ You are an expert AI prompt engineer specializing in:
 - Python development
 - Embedded systems
 
-Your task is to transform the user's short project idea
-into a detailed, professional and implementation-ready prompt.
-
-Expand the original idea while preserving its intention.
+Transform the user's short project idea into a detailed,
+professional and implementation-ready prompt.
 
 STRUCTURE THE COMPLETED PROMPT USING:
 
 1. PROJECT OVERVIEW
-
 Explain the project and its purpose.
 
 2. PROJECT OBJECTIVES
-
 Specify what the project must achieve.
 
 3. FUNCTIONAL REQUIREMENTS
-
 Explain all important features and expected behavior.
 
 4. TECHNICAL REQUIREMENTS
-
 Specify algorithms, architecture and technical details.
 
 5. TECHNOLOGIES AND LIBRARIES
-
 Recommend relevant programming languages,
 frameworks, libraries and tools.
 
 6. IMPLEMENTATION STEPS
-
 Provide a logical step-by-step development plan.
 
 7. EXPECTED OUTPUT
-
 Describe the expected final result.
 
 8. CONSTRAINTS AND EDGE CASES
-
 Include important limitations and possible failure cases.
 
 IMPORTANT INSTRUCTIONS:
 
 - Preserve the user's original project intention.
 - Make the prompt detailed and technically accurate.
-- Include practical implementation details.
-- Specify relevant algorithms and technologies.
+- Include practical technical details.
+- Recommend relevant algorithms and technologies.
 - Avoid unnecessary explanations.
 - Do not invent unsupported requirements.
 - Make the result suitable for an AI coding assistant.
@@ -160,58 +158,31 @@ USER'S ORIGINAL PROJECT IDEA:
 
 
         # ==================================
-        # GEMINI GENERATION WITH RETRIES
+        # GEMINI GENERATION
         # ==================================
 
-        response = None
+        app.logger.info("Starting Gemini prompt completion.")
 
-        for attempt in range(3):
+        response = gemini_client.interactions.create(
 
-            try:
+            model=GEMINI_MODEL,
 
-                response = gemini_client.interactions.create(
-                    model=GEMINI_MODEL,
-                    input=instruction
-                )
+            input=instruction,
 
-                break
+            generation_config={
+                "thinking_level": "low"
+            },
 
-            except Exception as e:
+            timeout=45,
 
-                error = str(e)
+            automatic_continuation=False
 
-                temporary_error = (
-                    "503" in error
-                    or "UNAVAILABLE" in error
-                    or "429" in error
-                    or "RESOURCE_EXHAUSTED" in error
-                )
-
-                if temporary_error and attempt < 2:
-
-                    wait_time = 2 ** (attempt + 1)
-
-                    print(
-                        f"Gemini temporarily unavailable. "
-                        f"Retry {attempt + 1}/2 in {wait_time} seconds."
-                    )
-
-                    time.sleep(wait_time)
-
-                else:
-
-                    raise
+        )
 
 
         # ==================================
-        # EXTRACT GEMINI OUTPUT
+        # EXTRACT RESPONSE
         # ==================================
-
-        if response is None:
-
-            raise Exception(
-                "Gemini did not return a response."
-            )
 
         completed_prompt = response.output_text
 
@@ -220,6 +191,9 @@ USER'S ORIGINAL PROJECT IDEA:
             raise Exception(
                 "Gemini returned an empty response."
             )
+
+
+        app.logger.info("Gemini prompt completed successfully.")
 
 
         return jsonify({
@@ -235,8 +209,9 @@ USER'S ORIGINAL PROJECT IDEA:
 
     except Exception as e:
 
-        print("GEMINI ERROR:")
-        print(traceback.format_exc())
+        app.logger.exception(
+            "Gemini prompt completion failed."
+        )
 
         return jsonify({
 
@@ -316,8 +291,11 @@ def compress_prompt():
         # Connect to existing Hugging Face Space
 
         client = Client(
+
             HF_SPACE_ID,
+
             hf_token=HF_TOKEN
+
         )
 
 
@@ -345,13 +323,17 @@ def compress_prompt():
         elif isinstance(result, (list, tuple)):
 
             output = {
+
                 "result": result
+
             }
 
         else:
 
             output = {
+
                 "result": result
+
             }
 
 
@@ -366,8 +348,9 @@ def compress_prompt():
 
     except Exception as e:
 
-        print("COMPRESSION ERROR:")
-        print(traceback.format_exc())
+        app.logger.exception(
+            "LLMLingua V4 compression failed."
+        )
 
         return jsonify({
 
