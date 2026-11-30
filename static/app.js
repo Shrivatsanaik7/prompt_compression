@@ -1,94 +1,195 @@
 document.addEventListener("DOMContentLoaded", () => {
+
     "use strict";
 
-    // Keep the existing Gemini and LLMLingua API routes unchanged.
-    const STORAGE_KEY = "promptStudio.v3";
-    const THEME_KEY = "promptStudio.theme";
-    const HISTORY_LIMIT = 40;
-    const ESTIMATED_V4_LIMIT = 512;
+
+    // ==================================================
+    // CONFIGURATION
+    // ==================================================
 
     const $ = (id) => document.getElementById(id);
 
+    const STORAGE_KEY = "promptVault.library.v1";
+
+    const THEME_KEY = "promptVault.theme.v1";
+
+    const MAX_HISTORY = 50;
+
+    const TOKEN_LIMIT = 512;
+
+    const VARIATION_SEPARATOR = "[[PROMPT_VARIATION]]";
+
+
+    // ==================================================
+    // ELEMENT REFERENCES
+    // ==================================================
+
     const el = {
-        roughPrompt: $("roughPrompt"),
-        completedPrompt: $("completedPrompt"),
-        completePromptBtn: $("completePromptBtn"),
-        sendToCompressor: $("sendToCompressor"),
-        completionStatus: $("completionStatus"),
-        promptInput: $("promptInput"),
-        compressionRange: $("compressionRange"),
-        compressBtn: $("compressBtn"),
-        buttonLabel: document.querySelector("#compressBtn .button-label"),
-        emptyState: $("emptyState"),
-        resultContent: $("resultContent"),
-        compressedText: $("compressedText"),
-        originalTokens: $("originalTokens"),
-        compressedTokens: $("compressedTokens"),
-        compressionRatio: $("compressionRatio"),
-        resultBadge: $("resultBadge"),
-        statusMessage: $("statusMessage"),
-        copyButton: $("copyButton"),
-        copyStatus: $("copyStatus"),
-        clearButton: $("clearButton"),
-        rangeValue: $("rangeValue"),
-        templateSelect: $("templateSelect"),
-        applyTemplateBtn: $("applyTemplateBtn"),
-        roughTokenCount: $("roughTokenCount"),
-        completedTokenCount: $("completedTokenCount"),
-        completedWordCount: $("completedWordCount"),
-        inputTokenCount: $("inputTokenCount"),
-        inputWordCount: $("inputWordCount"),
-        tokenWarning: $("tokenWarning"),
+
+        rough: $("roughPrompt"),
+        completed: $("completedPrompt"),
+
+        completeBtn: $("completePromptBtn"),
+        completeBtnText: $("completeButtonText"),
+        completeStatus: $("completionStatus"),
+
+        template: $("templateSelect"),
+        applyTemplate: $("applyTemplateBtn"),
+
+        roughTokens: $("roughTokenCount"),
+        completedTokens: $("completedTokenCount"),
+        completedWords: $("completedWordCount"),
+
         qualityScore: $("qualityScore"),
         qualityBar: $("qualityBar"),
         qualityFeedback: $("qualityFeedback"),
-        savePromptBtn: $("savePromptBtn"),
+
+        sendToCompressor: $("sendToCompressor"),
+
+        savePrompt: $("savePromptBtn"),
+
         downloadCompletedTxt: $("downloadCompletedTxt"),
         downloadCompletedMd: $("downloadCompletedMd"),
-        downloadCompressedTxt: $("downloadCompressedTxt"),
-        downloadReportBtn: $("downloadReportBtn"),
+
+        promptInput: $("promptInput"),
+
+        inputTokens: $("inputTokenCount"),
+        inputWords: $("inputWordCount"),
+
+        tokenWarning: $("tokenWarning"),
+
+        fitPromptBtn: $("fitPromptBtn"),
+        undoFitBtn: $("undoFitBtn"),
+        fitStatus: $("fitStatus"),
+
+        compressionRange: $("compressionRange"),
+        rangeValue: $("rangeValue"),
+
+        compressBtn: $("compressBtn"),
+
+        compressLabel:
+            document.querySelector("#compressBtn .button-label"),
+
+        statusMessage: $("statusMessage"),
+        resultBadge: $("resultBadge"),
+
+        emptyState: $("emptyState"),
+        resultContent: $("resultContent"),
+
+        compressedText: $("compressedText"),
+
+        originalTokens: $("originalTokens"),
+        compressedTokens: $("compressedTokens"),
+        ratio: $("compressionRatio"),
+
         originalCompare: $("originalCompare"),
         compressedCompare: $("compressedCompare"),
+
         comparisonSavings: $("comparisonSavings"),
+
+        copyButton: $("copyButton"),
+        copyStatus: $("copyStatus"),
+
+        clearButton: $("clearButton"),
+
+        downloadCompressed: $("downloadCompressedTxt"),
+        downloadReport: $("downloadReportBtn"),
+
+        toolInput: $("toolPromptInput"),
+        toolTokens: $("toolPromptTokens"),
+        toolWords: $("toolPromptWords"),
+
+        toolStatus: $("toolStatus"),
+
+        language: $("translateLanguage"),
+
+        useRough: $("useRoughSource"),
+        useCompleted: $("useCompletedSource"),
+        useCompressor: $("useCompressorSource"),
+
+        refreshToolSource: $("refreshToolSource"),
+
+        toolResultsPanel: $("toolResultsPanel"),
+        toolResultsTitle: $("toolResultsTitle"),
+
+        singleResultWrap: $("singleToolResultWrap"),
+        singleResult: $("singleToolResult"),
+
+        variationResults: $("variationResults"),
+
+        useToolCompleted: $("useToolResultCompleted"),
+        useToolCompressor: $("useToolResultCompressor"),
+
+        copyToolResult: $("copyToolResult"),
+
         historyList: $("historyList"),
         historyEmpty: $("historyEmpty"),
-        clearHistoryBtn: $("clearHistoryBtn"),
+        clearHistory: $("clearHistoryBtn"),
+
         analyticsRuns: $("analyticsRuns"),
-        analyticsTokensSaved: $("analyticsTokensSaved"),
-        analyticsAvgReduction: $("analyticsAvgReduction"),
-        analyticsSavedPrompts: $("analyticsSavedPrompts"),
+        analyticsSaved: $("analyticsTokensSaved"),
+        analyticsAvg: $("analyticsAvgReduction"),
+        analyticsPrompts: $("analyticsSavedPrompts"),
+
         themeToggle: $("themeToggle"),
+
         toast: $("toast")
+
     };
+
+
+    // ==================================================
+    // PROMPT TEMPLATES
+    // ==================================================
 
     const templates = {
-        robotics: "Build a robotics project using ROS 2. Describe the robot hardware, sensors, actuators, coordinate frames, control architecture, software nodes, topics, safety requirements, simulation/testing approach, and expected behavior. Specify practical implementation steps and measurable outcomes.",
 
-        computerVision: "Build a computer vision application using Python and OpenCV. Specify the input source, detection or recognition task, model/algorithm, preprocessing, real-time performance requirements, output visualization, evaluation metrics, error handling, and implementation steps.",
+        robotics:
+            "Build a robotics project using ROS 2. Describe the robot hardware, sensors, actuators, coordinate frames, ROS nodes, topics, control architecture, safety requirements, simulation/testing approach and expected behavior. Specify implementation steps and measurable acceptance criteria.",
 
-        machineLearning: "Build a machine learning project using Python and scikit-learn. Define the prediction task, dataset requirements, preprocessing, feature engineering, train/validation/test split, candidate algorithms, evaluation metrics, baseline, deployment approach, and reproducible implementation steps.",
+        computerVision:
+            "Build a computer vision application using Python and OpenCV. Specify the input source, detection or recognition task, model/algorithm, preprocessing, real-time performance requirements, output visualization, evaluation metrics, error handling and implementation steps.",
 
-        deepLearning: "Build a deep learning project using Python and PyTorch or TensorFlow. Define the task, dataset, model architecture, loss function, optimizer, training configuration, validation strategy, evaluation metrics, hardware constraints, checkpointing, and inference workflow.",
+        machineLearning:
+            "Build a machine learning project using Python and scikit-learn. Define the prediction task, dataset requirements, preprocessing, feature engineering, train/validation/test split, candidate algorithms, evaluation metrics, baseline and reproducible implementation steps.",
 
-        webDevelopment: "Build a full-stack web application. Specify target users, core workflows, frontend, backend, API contracts, database schema, authentication and authorization needs, validation, error handling, security requirements, deployment, and acceptance criteria.",
+        deepLearning:
+            "Build a deep learning project using Python and PyTorch or TensorFlow. Define the task, dataset, model architecture, loss function, optimizer, training configuration, validation strategy, evaluation metrics, hardware constraints, checkpointing and inference workflow.",
 
-        python: "Build a Python application. Define its purpose, user inputs and outputs, modules, data structures, libraries, validation rules, exception handling, configuration, tests, documentation, and step-by-step implementation plan.",
+        webDevelopment:
+            "Build a full-stack web application. Specify target users, core workflows, frontend, backend, API contracts, database schema, authentication requirements, validation, error handling, security, deployment and acceptance criteria.",
 
-        dataAnalytics: "Create a data analytics project using Python, Pandas and visualization tools. Define the business or research questions, data sources, cleaning steps, exploratory analysis, metrics, visualizations, limitations, reproducible workflow, and expected insights."
+        python:
+            "Build a Python application. Define its purpose, user inputs and outputs, modules, data structures, libraries, validation rules, exception handling, configuration, tests, documentation and step-by-step implementation plan.",
+
+        dataAnalytics:
+            "Create a data analytics project using Python, Pandas and visualization tools. Define the business questions, data sources, cleaning steps, exploratory analysis, metrics, visualizations, limitations, reproducible workflow and expected insights."
+
     };
 
+
+    // ==================================================
+    // STATE
+    // ==================================================
+
     let history = loadHistory();
+
     let lastCompression = null;
+
+    let lastToolOutput = "";
+
     let toastTimer = null;
 
+    let activeSource = "completed";
 
-    // ===================================
+    let originalBeforeFit = null;
+
+
+    // ==================================================
     // GENERAL HELPERS
-    // ===================================
+    // ==================================================
 
     function showToast(message) {
-
-        if (!el.toast) return;
 
         el.toast.textContent = message;
 
@@ -100,122 +201,125 @@ document.addEventListener("DOMContentLoaded", () => {
             () => el.toast.classList.remove("visible"),
             2600
         );
+
     }
 
 
-    function words(text) {
-
-        const trimmed = (text || "").trim();
-
-        return trimmed ? trimmed.split(/\s+/).length : 0;
-    }
-
-
-    // Approximate token estimate.
-    // The exact V4 tokenizer is not available in the browser.
-
-    function estimatedTokens(text) {
+    function countWords(text) {
 
         const value = (text || "").trim();
 
-        if (!value) return 0;
+        return value ? value.split(/\s+/).length : 0;
 
-        return Math.ceil(value.length / 4);
     }
 
 
-    function formatNumber(value) {
+    // Browser-side estimate only.
+    // It is not LLMLingua's exact tokenizer.
+
+    function estimateTokens(text) {
+
+        const value = (text || "").trim();
+
+        return value ? Math.ceil(value.length / 4) : 0;
+
+    }
+
+
+    function fmt(value) {
 
         return new Intl.NumberFormat().format(
             Math.max(0, Math.round(Number(value) || 0))
         );
+
     }
 
 
-    function makeId() {
-
-        return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    }
-
-
-    // ===================================
+    // ==================================================
     // LOCAL STORAGE
-    // ===================================
+    // ==================================================
 
     function loadHistory() {
 
         try {
 
-            const parsed = JSON.parse(
+            const value = JSON.parse(
                 localStorage.getItem(STORAGE_KEY) || "[]"
             );
 
-            return Array.isArray(parsed) ? parsed : [];
+            return Array.isArray(value) ? value : [];
 
         } catch (error) {
 
-            console.warn("Could not read local prompt history:", error);
+            console.warn(
+                "Could not read prompt library",
+                error
+            );
 
             return [];
+
         }
+
     }
 
 
-    function persistHistory() {
+    function saveHistory() {
 
         try {
 
+            history = history.slice(0, MAX_HISTORY);
+
             localStorage.setItem(
                 STORAGE_KEY,
-                JSON.stringify(history.slice(0, HISTORY_LIMIT))
+                JSON.stringify(history)
             );
 
         } catch (error) {
-
-            console.warn("Could not save local prompt history:", error);
 
             showToast(
                 "Browser storage is full. Export prompts you want to keep."
             );
+
         }
 
         renderHistory();
 
         renderAnalytics();
+
     }
 
 
-    function addHistory(item) {
+    function addHistory(entry) {
 
         history.unshift({
 
-            id: makeId(),
+            id:
+                `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 
             createdAt: new Date().toISOString(),
 
-            ...item
+            ...entry
 
         });
 
-        history = history.slice(0, HISTORY_LIMIT);
+        saveHistory();
 
-        persistHistory();
     }
 
 
-    // ===================================
-    // DOWNLOAD HELPERS
-    // ===================================
+    // ==================================================
+    // DOWNLOAD
+    // ==================================================
 
     function downloadFile(
         filename,
         content,
-        mimeType = "text/plain;charset=utf-8"
+        type = "text/plain;charset=utf-8"
     ) {
 
         const blob = new Blob(
             [content],
-            { type: mimeType }
+            { type }
         );
 
         const url = URL.createObjectURL(blob);
@@ -232,23 +336,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
         anchor.remove();
 
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(
+            () => URL.revokeObjectURL(url),
+            1000
+        );
+
     }
 
 
-    function safeFilename(text) {
+    function safeName(text) {
 
-        return (text || "prompt")
+        return (
+            text || "prompt"
+        )
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "")
             .slice(0, 45) || "prompt";
+
     }
 
 
-    // ===================================
+    // ==================================================
     // JSON RESPONSE HANDLER
-    // ===================================
+    // ==================================================
 
     async function getJSONResponse(response) {
 
@@ -257,17 +368,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const responseText = await response.text();
 
+
         if (!contentType.includes("application/json")) {
 
             console.error(
-                "Non-JSON server response:",
+                "Non-JSON response",
+                response.status,
                 responseText
             );
 
             throw new Error(
                 `Server returned a non-JSON response (HTTP ${response.status}). Check Render logs.`
             );
+
         }
+
 
         try {
 
@@ -276,270 +391,343 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
 
             console.error(
-                "Invalid JSON response:",
+                "Invalid JSON response",
                 responseText
             );
 
             throw new Error(
-                "Server returned invalid JSON. Check Render logs."
+                "Server returned invalid JSON."
             );
+
         }
+
     }
 
 
-    // ===================================
-    // LIVE TOKEN ESTIMATES
-    // ===================================
+    // ==================================================
+    // TOKEN COUNTERS
+    // ==================================================
 
-    function updatePromptMeters() {
+    function updateMeters() {
 
-        const rough = el.roughPrompt.value;
+        const rough = el.rough.value;
 
-        const completed = el.completedPrompt.value;
+        const completed = el.completed.value;
 
         const input = el.promptInput.value;
 
-        const inputEstimate = estimatedTokens(input);
+        const inputEstimate = estimateTokens(input);
 
 
-        el.roughTokenCount.textContent =
-            `Approx. ${formatNumber(estimatedTokens(rough))} tokens`;
+        el.roughTokens.textContent =
+            `~${fmt(estimateTokens(rough))} tokens`;
 
-        el.completedTokenCount.textContent =
-            `Approx. ${formatNumber(estimatedTokens(completed))} tokens`;
+        el.completedTokens.textContent =
+            `~${fmt(estimateTokens(completed))} tokens`;
 
-        el.completedWordCount.textContent =
-            `${formatNumber(words(completed))} words`;
+        el.completedWords.textContent =
+            `${fmt(countWords(completed))} words`;
 
-        el.inputTokenCount.textContent =
-            `Approx. ${formatNumber(inputEstimate)} / ${ESTIMATED_V4_LIMIT} tokens`;
+        el.inputTokens.textContent =
+            `~${fmt(inputEstimate)} / ${TOKEN_LIMIT} tokens`;
 
-        el.inputWordCount.textContent =
-            `${formatNumber(words(input))} words`;
+        el.inputWords.textContent =
+            `${fmt(countWords(input))} words`;
 
 
         el.tokenWarning.hidden =
-            !input || inputEstimate < 460;
+            !input || inputEstimate < 450;
 
 
-        if (input && inputEstimate >= ESTIMATED_V4_LIMIT) {
+        if (input && inputEstimate >= TOKEN_LIMIT) {
 
             el.tokenWarning.textContent =
-                `This prompt may exceed V4's 512-token limit (rough estimate: ${inputEstimate}). Shorten it before compression. The estimate is approximate; the model performs the exact check.`;
+                `This prompt may exceed V4's 512-token limit (rough estimate: ${inputEstimate}). Use Auto-fit to shorten it.`;
 
             el.tokenWarning.classList.add("warning-high");
 
-        } else if (input && inputEstimate >= 460) {
+        }
+
+        else if (input && inputEstimate >= 450) {
 
             el.tokenWarning.textContent =
-                `This prompt is approaching V4's 512-token limit (rough estimate: ${inputEstimate}). Consider shortening it.`;
+                `This prompt is approaching V4's token limit (rough estimate: ${inputEstimate}). Consider using Auto-fit.`;
 
             el.tokenWarning.classList.remove("warning-high");
 
-        } else {
+        }
+
+        else {
 
             el.tokenWarning.textContent = "";
 
             el.tokenWarning.classList.remove("warning-high");
+
         }
+
     }
 
 
-    // ===================================
-    // PROMPT QUALITY ANALYZER
-    // ===================================
+    function updateToolMeters() {
 
-    function scorePrompt(text) {
+        el.toolTokens.textContent =
+            `~${fmt(estimateTokens(el.toolInput.value))} tokens`;
+
+        el.toolWords.textContent =
+            `${fmt(countWords(el.toolInput.value))} words`;
+
+    }
+
+
+    // ==================================================
+    // PROMPT QUALITY ANALYZER
+    // ==================================================
+
+    function evaluatePrompt(text) {
 
         const value = (text || "").trim();
 
         if (!value) {
 
             return {
+
                 score: 0,
-                feedback: "Enter or generate a prompt to see a local quality estimate."
+
+                feedback: "Add a prompt to see its quality estimate."
+
             };
+
         }
+
+
+        const checks = [
+
+            [
+                /(build|create|develop|design|implement|analyze|classify|detect|train|deploy|write|generate|optimize)/i,
+                15,
+                "a clear action"
+            ],
+
+            [
+                /(python|javascript|java|c\+\+|ros ?2|opencv|yolo|pytorch|tensorflow|scikit-learn|react|flask|sql|gazebo|arduino|esp32|api)/i,
+                20,
+                "technologies or tools"
+            ],
+
+            [
+                /(output|deliverable|result|dashboard|report|interface|application|system|model|prototype)/i,
+                15,
+                "an expected output"
+            ],
+
+            [
+                /(constraint|accuracy|latency|memory|performance|edge case|validation|security|budget|real.time|must|should|limit)/i,
+                15,
+                "constraints or success criteria"
+            ],
+
+            [
+                /(step|phase|workflow|implementation|pipeline|architecture|requirements)/i,
+                15,
+                "implementation detail"
+            ],
+
+            [
+                /(\d|using|with|for|from|to)/i,
+                10,
+                "specific details"
+            ]
+
+        ];
 
 
         let score = 0;
 
-        const wordCount = words(value);
+        const missing = [];
 
 
-        const hasAction =
-            /\b(build|create|develop|design|implement|analyze|classify|detect|train|deploy|write|generate|compare|optimize)\b/i.test(value);
+        checks.forEach(([regex, points, label]) => {
 
-        const hasTech =
-            /\b(python|javascript|java|c\+\+|ros ?2|opencv|yolo|pytorch|tensorflow|scikit-learn|react|flask|api|sql|linux|gazebo|arduino|esp32)\b/i.test(value);
+            if (regex.test(value)) {
 
-        const hasOutput =
-            /\b(output|deliverable|result|dashboard|report|webcam|interface|application|system|model|prototype)\b/i.test(value);
+                score += points;
 
-        const hasConstraints =
-            /\b(limit|constraint|accuracy|latency|memory|performance|edge case|validation|security|budget|real-time|real time|must|should)\b/i.test(value);
+            }
 
-        const hasSteps =
-            /\b(step|phase|workflow|implementation|pipeline|architecture|requirements)\b/i.test(value);
+            else {
 
-        const hasSpecificity =
-            /\d|\b(using|with|for|from|to)\b/i.test(value);
+                missing.push(label);
+
+            }
+
+        });
 
 
-        score += hasAction ? 15 : 0;
-        score += hasTech ? 20 : 0;
-        score += hasOutput ? 15 : 0;
-        score += hasConstraints ? 15 : 0;
-        score += hasSteps ? 15 : 0;
-        score += hasSpecificity ? 10 : 0;
+        const wordCount = countWords(value);
 
-        score += wordCount >= 35
-            ? 10
-            : wordCount >= 15
-                ? 7
-                : wordCount >= 7
-                    ? 4
-                    : 0;
+        score +=
+            wordCount >= 35
+                ? 10
+                : wordCount >= 15
+                    ? 7
+                    : wordCount >= 7
+                        ? 4
+                        : 0;
+
 
         score = Math.min(100, score);
 
 
-        const missing = [];
-
-        if (!hasAction) missing.push("a clear action");
-
-        if (!hasTech) missing.push("tools or technologies");
-
-        if (!hasOutput) missing.push("an expected output");
-
-        if (!hasConstraints) missing.push("constraints or success criteria");
-
-        if (!hasSteps) missing.push("implementation detail");
-
-
         let feedback = missing.length
             ? `Consider adding ${missing.slice(0, 3).join(", ")}.`
-            : "Good coverage of action, technology, output and implementation detail.";
+            : "Good coverage of goals, tools, outputs and implementation details.";
 
 
         if (wordCount < 8) {
 
             feedback =
-                "Add more context: goal, tools, expected result and constraints.";
+                "Add context: goal, tools, expected result and constraints.";
+
         }
+
 
         if (wordCount > 400) {
 
             feedback =
-                "This prompt is very long. Remove repetition and prioritize essential requirements.";
+                "This prompt is long. Remove repetition and keep the essential requirements.";
+
         }
 
+
         return {
+
             score,
+
             feedback
+
         };
+
     }
 
 
     function updateQuality() {
 
         const text =
-            el.completedPrompt.value.trim() ||
-            el.roughPrompt.value.trim();
+            el.completed.value.trim() ||
+            el.rough.value.trim();
 
-        const result = scorePrompt(text);
+
+        const result = evaluatePrompt(text);
+
 
         el.qualityScore.textContent =
             text ? `${result.score} / 100` : "— / 100";
 
+
         el.qualityBar.style.width =
             `${result.score}%`;
 
+
         el.qualityFeedback.textContent =
             result.feedback;
+
+
+        el.qualityBar.classList.toggle(
+            "quality-mid",
+            result.score >= 45 && result.score < 75
+        );
+
 
         el.qualityBar.classList.toggle(
             "quality-low",
             result.score < 45
         );
 
-        el.qualityBar.classList.toggle(
-            "quality-mid",
-            result.score >= 45 && result.score < 75
-        );
     }
 
 
-    // ===================================
-    // PROMPT TEMPLATES
-    // ===================================
+    // ==================================================
+    // TEMPLATES
+    // ==================================================
 
-    el.applyTemplateBtn.addEventListener("click", () => {
+    el.applyTemplate.addEventListener("click", () => {
 
-        const key = el.templateSelect.value;
+        const key = el.template.value;
 
         if (!key || !templates[key]) {
 
-            showToast("Choose a template first.");
+            return showToast(
+                "Choose a project template first."
+            );
 
-            return;
         }
 
-        el.roughPrompt.value = templates[key];
 
-        updatePromptMeters();
+        el.rough.value = templates[key];
+
+        updateMeters();
 
         updateQuality();
 
-        el.roughPrompt.focus();
+        el.rough.focus();
 
-        showToast("Template added to your project idea.");
+        showToast(
+            "Template inserted into your project idea."
+        );
+
     });
 
 
-    // ===================================
-    // GEMINI PROMPT COMPLETION
-    // ===================================
+    // ==================================================
+    // EXISTING GEMINI COMPLETION
+    // ==================================================
 
-    el.completePromptBtn.addEventListener("click", async () => {
+    el.completeBtn.addEventListener("click", async () => {
 
-        const prompt = el.roughPrompt.value.trim();
+        const prompt = el.rough.value.trim();
+
 
         if (!prompt) {
 
-            el.completionStatus.textContent =
+            el.completeStatus.textContent =
                 "Please enter your project idea.";
 
             return;
+
         }
 
 
-        el.completePromptBtn.disabled = true;
+        el.completeBtn.disabled = true;
 
-        el.completePromptBtn.textContent = "Generating...";
+        el.completeBtnText.textContent =
+            "Generating...";
 
-        el.completionStatus.textContent =
+        el.completeStatus.textContent =
             "Connecting to Gemini...";
 
 
         try {
 
-            const response = await fetch("/api/complete", {
+            const response = await fetch(
+                "/api/complete",
+                {
 
-                method: "POST",
+                    method: "POST",
 
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
 
-                body: JSON.stringify({
-                    prompt
-                })
+                    body: JSON.stringify({
+                        prompt
+                    })
 
-            });
+                }
+            );
 
 
-            const data = await getJSONResponse(response);
+            const data =
+                await getJSONResponse(response);
 
 
             if (!response.ok || !data.success) {
@@ -547,19 +735,20 @@ document.addEventListener("DOMContentLoaded", () => {
                 throw new Error(
                     data.error || "Gemini completion failed."
                 );
+
             }
 
 
-            el.completedPrompt.value =
+            el.completed.value =
                 data.completed_prompt || "";
 
 
-            updatePromptMeters();
+            updateMeters();
 
             updateQuality();
 
 
-            el.completionStatus.textContent =
+            el.completeStatus.textContent =
                 "Prompt completed successfully using Gemini.";
 
 
@@ -567,76 +756,109 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 type: "Gemini completion",
 
-                title: prompt.slice(0, 72),
+                title: prompt.slice(0, 76),
 
                 input: prompt,
 
-                output: el.completedPrompt.value
+                output: el.completed.value,
+
+                saved: false
 
             });
 
-        } catch (error) {
 
-            console.error("Gemini error:", error);
+            if (activeSource === "completed") {
 
-            el.completionStatus.textContent =
+                el.toolInput.value =
+                    el.completed.value;
+
+                updateToolMeters();
+
+            }
+
+        }
+
+        catch (error) {
+
+            console.error(
+                "Gemini completion error",
+                error
+            );
+
+            el.completeStatus.textContent =
                 error.message;
 
-        } finally {
+        }
 
-            el.completePromptBtn.disabled = false;
+        finally {
 
-            el.completePromptBtn.textContent =
-                "✨ Complete Prompt";
+            el.completeBtn.disabled = false;
+
+            el.completeBtnText.textContent =
+                "✦ Complete prompt with Gemini";
+
         }
 
     });
 
 
-    el.roughPrompt.addEventListener("input", () => {
+    el.rough.addEventListener("input", () => {
 
-        updatePromptMeters();
+        updateMeters();
 
-        if (!el.completedPrompt.value.trim()) {
+        if (!el.completed.value.trim()) {
+
             updateQuality();
+
         }
 
     });
 
 
-    el.completedPrompt.addEventListener("input", () => {
+    el.completed.addEventListener("input", () => {
 
-        updatePromptMeters();
+        updateMeters();
 
         updateQuality();
 
+
+        if (activeSource === "completed") {
+
+            el.toolInput.value =
+                el.completed.value;
+
+            updateToolMeters();
+
+        }
+
     });
 
 
-    // ===================================
+    // ==================================================
     // SEND GEMINI OUTPUT TO V4
-    // ===================================
+    // ==================================================
 
     el.sendToCompressor.addEventListener("click", () => {
 
-        const prompt = el.completedPrompt.value.trim();
+        const prompt = el.completed.value.trim();
+
 
         if (!prompt) {
 
-            el.completionStatus.textContent =
-                "Generate or enter a completed prompt first.";
+            return showToast(
+                "Generate or enter a completed prompt first."
+            );
 
-            return;
         }
 
 
         el.promptInput.value = prompt;
 
-        updatePromptMeters();
+        updateMeters();
 
 
         el.statusMessage.textContent =
-            "Prompt transferred to V4. Check the token estimate before compressing.";
+            "Prompt transferred to V4. Review the token estimate before compressing.";
 
 
         el.promptInput.scrollIntoView({
@@ -650,112 +872,730 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // ===================================
-    // V4 RESPONSE NORMALIZATION
-    // ===================================
+    // ==================================================
+    // TOOLKIT SOURCE SELECTOR
+    // ==================================================
 
-    function normalizeResult(raw, depth = 0) {
+    function getSourceValue(source = activeSource) {
 
-        if (depth > 7) {
+        if (source === "rough") {
 
-            return {
-                compressed: null
-            };
+            return el.rough.value;
+
+        }
+
+        if (source === "compressor") {
+
+            return el.promptInput.value;
+
+        }
+
+        return el.completed.value;
+
+    }
+
+
+    function setSource(source) {
+
+        activeSource = source;
+
+
+        const map = {
+
+            rough: el.useRough,
+
+            completed: el.useCompleted,
+
+            compressor: el.useCompressor
+
+        };
+
+
+        Object.entries(map).forEach(
+            ([key, button]) => {
+
+                button.classList.toggle(
+                    "active",
+                    key === source
+                );
+
+            }
+        );
+
+
+        el.toolInput.value =
+            getSourceValue(source);
+
+        updateToolMeters();
+
+    }
+
+
+    el.useRough.addEventListener(
+        "click",
+        () => setSource("rough")
+    );
+
+
+    el.useCompleted.addEventListener(
+        "click",
+        () => setSource("completed")
+    );
+
+
+    el.useCompressor.addEventListener(
+        "click",
+        () => setSource("compressor")
+    );
+
+
+    el.refreshToolSource.addEventListener(
+        "click",
+        () => setSource(activeSource)
+    );
+
+
+    el.toolInput.addEventListener(
+        "input",
+        updateToolMeters
+    );
+
+
+    // ==================================================
+    // PROMPT TOOL RESULTS
+    // ==================================================
+
+    function showSingleToolResult(title, result) {
+
+        lastToolOutput = result;
+
+        el.toolResultsPanel.hidden = false;
+
+        el.toolResultsTitle.textContent =
+            title;
+
+        el.singleResultWrap.hidden = false;
+
+        el.variationResults.hidden = true;
+
+        el.singleResult.value = result;
+
+
+        el.toolResultsPanel.scrollIntoView({
+
+            behavior: "smooth",
+
+            block: "nearest"
+
+        });
+
+    }
+
+
+    function parseVariations(text) {
+
+        let parts = text
+            .split(VARIATION_SEPARATOR)
+            .map(part => part.trim())
+            .filter(Boolean);
+
+
+        if (parts.length < 2) {
+
+            parts = text
+                .split(/\n\s*(?:Variation|Version|Option)\s*[123]\s*[:.\-]?\s*\n/i)
+                .map(part => part.trim())
+                .filter(Boolean);
+
         }
 
 
-        if (typeof raw === "string") {
+        if (parts.length < 2) {
 
-            return {
-                compressed: raw
-            };
+            return [text.trim()];
+
         }
 
 
-        if (Array.isArray(raw)) {
+        return parts.slice(0, 3);
 
-            if (
-                typeof raw[0] === "string" &&
-                raw[0].trim()
-            ) {
+    }
 
-                return {
 
-                    compressed: raw[0],
+    function renderVariations(variations) {
 
-                    original: raw[1],
+        lastToolOutput = variations.join(
+            `\n\n${VARIATION_SEPARATOR}\n\n`
+        );
 
-                    compressedTokens: raw[2],
 
-                    ratio: raw[3]
+        el.toolResultsPanel.hidden = false;
 
-                };
+        el.toolResultsTitle.textContent =
+            "Three prompt variations";
+
+        el.singleResultWrap.hidden = true;
+
+        el.variationResults.hidden = false;
+
+        el.variationResults.replaceChildren();
+
+
+        variations.forEach((variation, index) => {
+
+            const card = document.createElement("article");
+
+            card.className = "variation-card";
+
+
+            const heading = document.createElement("div");
+
+            heading.className = "variation-heading";
+
+
+            const label = document.createElement("strong");
+
+            label.textContent =
+                `VERSION 0${index + 1}`;
+
+
+            const useButton = document.createElement("button");
+
+            useButton.type = "button";
+
+            useButton.className =
+                "small-outline-button";
+
+            useButton.textContent =
+                "Use this version";
+
+
+            useButton.addEventListener("click", () => {
+
+                showSingleToolResult(
+                    `Variation ${index + 1}`,
+                    variation
+                );
+
+                showToast(
+                    `Variation ${index + 1} selected.`
+                );
+
+            });
+
+
+            heading.append(label, useButton);
+
+
+            const body = document.createElement("p");
+
+            body.textContent = variation;
+
+
+            card.append(heading, body);
+
+            el.variationResults.append(card);
+
+        });
+
+    }
+
+
+    // ==================================================
+    // GEMINI PROMPT TOOLS + AUTO-FIT
+    // ==================================================
+
+    async function runPromptTool(action) {
+
+        const isFit = action === "fit";
+
+
+        const prompt = (
+
+            isFit
+                ? el.promptInput.value
+                : el.toolInput.value
+
+        ).trim();
+
+
+        if (!prompt) {
+
+            const message =
+                "Enter a prompt before using this tool.";
+
+
+            if (isFit) {
+
+                el.fitStatus.textContent = message;
+
+            } else {
+
+                el.toolStatus.textContent = message;
+
+            }
+
+            return;
+
+        }
+
+
+        const labels = {
+
+            improve: "Prompt Improver",
+
+            shorten: "Prompt Shortener",
+
+            translate: `Prompt Translator · ${el.language.value}`,
+
+            variations: "Prompt Variations",
+
+            fit: "Auto-fit to V4"
+
+        };
+
+
+        const buttons = [
+
+            ...document.querySelectorAll("[data-tool-action]"),
+
+            el.fitPromptBtn
+
+        ];
+
+
+        buttons.forEach(button => {
+
+            button.disabled = true;
+
+        });
+
+
+        if (isFit) {
+
+            el.fitStatus.textContent =
+                "Gemini is shortening your prompt for V4...";
+
+            el.fitPromptBtn.textContent =
+                "Fitting...";
+
+        }
+
+        else {
+
+            el.toolStatus.textContent =
+                `${labels[action]} is working with Gemini...`;
+
+        }
+
+
+        try {
+
+            const payload = {
+
+                action,
+
+                prompt
+
+            };
+
+
+            if (action === "translate") {
+
+                payload.language =
+                    el.language.value;
+
             }
 
 
-            for (const item of raw) {
+            const response = await fetch(
+                "/api/prompt-tools",
+                {
 
-                const nested = normalizeResult(
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify(payload)
+
+                }
+            );
+
+
+            const data =
+                await getJSONResponse(response);
+
+
+            if (!response.ok || !data.success) {
+
+                throw new Error(
+                    data.error || `${labels[action]} failed.`
+                );
+
+            }
+
+
+            const result =
+                (data.result || "").trim();
+
+
+            if (!result) {
+
+                throw new Error(
+                    "Gemini returned an empty result."
+                );
+
+            }
+
+
+            // AUTO-FIT
+
+            if (isFit) {
+
+                originalBeforeFit = prompt;
+
+                el.promptInput.value = result;
+
+                updateMeters();
+
+                el.undoFitBtn.hidden = false;
+
+
+                const estimated =
+                    estimateTokens(result);
+
+
+                el.fitStatus.textContent =
+                    `Prompt shortened. Browser estimate: ~${estimated} tokens. The V4 model performs the exact tokenizer check.`;
+
+
+                addHistory({
+
+                    type: "V4 auto-fit",
+
+                    title: prompt.slice(0, 76),
+
+                    input: prompt,
+
+                    output: result,
+
+                    saved: false
+
+                });
+
+
+                showToast(
+                    "Prompt shortened for V4. Review it before compression."
+                );
+
+            }
+
+
+            // VARIATIONS
+
+            else if (action === "variations") {
+
+                renderVariations(
+                    parseVariations(result)
+                );
+
+                el.toolStatus.textContent =
+                    `${labels[action]} completed successfully.`;
+
+
+                addHistory({
+
+                    type: labels[action],
+
+                    title: prompt.slice(0, 76),
+
+                    input: prompt,
+
+                    output: result,
+
+                    saved: false
+
+                });
+
+            }
+
+
+            // OTHER SINGLE RESULTS
+
+            else {
+
+                showSingleToolResult(
+                    labels[action],
+                    result
+                );
+
+
+                el.toolStatus.textContent =
+                    `${labels[action]} completed successfully.`;
+
+
+                addHistory({
+
+                    type: labels[action],
+
+                    title: prompt.slice(0, 76),
+
+                    input: prompt,
+
+                    output: result,
+
+                    saved: false
+
+                });
+
+            }
+
+        }
+
+        catch (error) {
+
+            console.error(
+                `${action} prompt tool error`,
+                error
+            );
+
+
+            if (isFit) {
+
+                el.fitStatus.textContent =
+                    error.message;
+
+            }
+
+            else {
+
+                el.toolStatus.textContent =
+                    error.message;
+
+            }
+
+        }
+
+        finally {
+
+            buttons.forEach(button => {
+
+                button.disabled = false;
+
+            });
+
+
+            el.fitPromptBtn.textContent =
+                "✂ Auto-fit to V4";
+
+        }
+
+    }
+
+
+    document
+        .querySelectorAll("[data-tool-action]")
+        .forEach(button => {
+
+            button.addEventListener(
+                "click",
+                () => runPromptTool(button.dataset.toolAction)
+            );
+
+        });
+
+
+    el.fitPromptBtn.addEventListener(
+        "click",
+        () => runPromptTool("fit")
+    );
+
+
+    // ==================================================
+    // UNDO AUTO-FIT
+    // ==================================================
+
+    el.undoFitBtn.addEventListener("click", () => {
+
+        if (originalBeforeFit === null) {
+
+            return;
+
+        }
+
+
+        el.promptInput.value =
+            originalBeforeFit;
+
+
+        originalBeforeFit = null;
+
+        el.undoFitBtn.hidden = true;
+
+
+        el.fitStatus.textContent =
+            "Original prompt restored.";
+
+
+        updateMeters();
+
+        showToast(
+            "Original prompt restored."
+        );
+
+    });
+
+
+    // ==================================================
+    // TOOL RESULT ACTIONS
+    // ==================================================
+
+    el.useToolCompleted.addEventListener("click", () => {
+
+        const value =
+            el.singleResult.value.trim();
+
+
+        if (!value) {
+
+            return showToast(
+                "No tool output to use."
+            );
+
+        }
+
+
+        el.completed.value = value;
+
+        updateMeters();
+
+        updateQuality();
+
+        setSource("completed");
+
+
+        el.completeStatus.textContent =
+            "Prompt tool output loaded into completed prompt editor.";
+
+
+        showToast(
+            "Loaded into completed prompt."
+        );
+
+    });
+
+
+    el.useToolCompressor.addEventListener("click", () => {
+
+        const value =
+            el.singleResult.value.trim();
+
+
+        if (!value) {
+
+            return showToast(
+                "No tool output to send."
+            );
+
+        }
+
+
+        el.promptInput.value = value;
+
+        updateMeters();
+
+
+        el.statusMessage.textContent =
+            "Prompt tool output sent to V4 input.";
+
+
+        el.promptInput.scrollIntoView({
+
+            behavior: "smooth",
+
+            block: "center"
+
+        });
+
+
+        showToast(
+            "Sent to V4 input."
+        );
+
+    });
+
+
+    el.copyToolResult.addEventListener("click", async () => {
+
+        try {
+
+            await navigator.clipboard.writeText(
+                el.singleResult.value
+            );
+
+            showToast(
+                "Tool result copied."
+            );
+
+        }
+
+        catch (error) {
+
+            showToast(
+                "Clipboard unavailable. Select and copy manually."
+            );
+
+        }
+
+    });
+
+
+    // ==================================================
+    // V4 RESPONSE ERROR DETECTION
+    // ==================================================
+
+    function findNestedError(value, depth = 0) {
+
+        if (depth > 7 || value == null) {
+
+            return null;
+
+        }
+
+
+        if (Array.isArray(value)) {
+
+            for (const item of value) {
+
+                const found = findNestedError(
                     item,
                     depth + 1
                 );
 
-                if (
-                    typeof nested.compressed === "string" &&
-                    nested.compressed.trim()
-                ) {
+                if (found) {
 
-                    return nested;
+                    return found;
+
                 }
+
             }
 
-            return {
-                compressed: null
-            };
+            return null;
+
         }
 
 
-        if (raw && typeof raw === "object") {
+        if (typeof value === "object") {
 
-            if (raw.success === false) {
+            if (value.success === false || value.error) {
 
-                throw new Error(
-                    raw.error || "LLMLingua V4 rejected the prompt."
+                return (
+                    value.error ||
+                    "LLMLingua V4 rejected this prompt."
                 );
-            }
 
-
-            const text =
-                raw.compressed_prompt ??
-                raw.compressed_text ??
-                raw.compressed ??
-                raw.output_text ??
-                raw.generated_text ??
-                raw.text;
-
-
-            if (
-                typeof text === "string" &&
-                text.trim()
-            ) {
-
-                return {
-
-                    compressed: text,
-
-                    original:
-                        raw.original_tokens ??
-                        raw.original_token_count,
-
-                    compressedTokens:
-                        raw.compressed_tokens ??
-                        raw.compressed_token_count,
-
-                    ratio:
-                        raw.compression_ratio ??
-                        raw.ratio
-
-                };
             }
 
 
@@ -766,37 +1606,741 @@ document.addEventListener("DOMContentLoaded", () => {
                 "value"
             ]) {
 
-                if (
-                    raw[key] !== undefined &&
-                    raw[key] !== raw
-                ) {
+                if (value[key] !== undefined) {
 
-                    const nested = normalizeResult(
-                        raw[key],
+                    const found = findNestedError(
+                        value[key],
                         depth + 1
                     );
 
-                    if (
-                        typeof nested.compressed === "string" &&
-                        nested.compressed.trim()
-                    ) {
+                    if (found) {
 
-                        return nested;
+                        return found;
+
                     }
+
                 }
+
             }
+
         }
 
 
-        return {
-            compressed: null
-        };
+        return null;
+
     }
 
 
-    // ===================================
-    // PROMPT LIBRARY & HISTORY
-    // ===================================
+    // ==================================================
+    // FIND COMPRESSED TEXT
+    // ==================================================
+
+    function findCompressedOutput(value, depth = 0) {
+
+        if (depth > 7 || value == null) {
+
+            return null;
+
+        }
+
+
+        if (typeof value === "string") {
+
+            return value.trim()
+                ? value
+                : null;
+
+        }
+
+
+        if (Array.isArray(value)) {
+
+            for (const item of value) {
+
+                const found = findCompressedOutput(
+                    item,
+                    depth + 1
+                );
+
+                if (found) {
+
+                    return found;
+
+                }
+
+            }
+
+            return null;
+
+        }
+
+
+        if (typeof value === "object") {
+
+            const knownKeys = [
+
+                "compressed_prompt",
+
+                "compressed_text",
+
+                "compressed",
+
+                "output_text",
+
+                "generated_text",
+
+                "text"
+
+            ];
+
+
+            for (const key of knownKeys) {
+
+                if (
+                    typeof value[key] === "string" &&
+                    value[key].trim()
+                ) {
+
+                    return value[key];
+
+                }
+
+            }
+
+
+            for (const key of [
+                "data",
+                "result",
+                "output",
+                "value"
+            ]) {
+
+                if (value[key] !== undefined) {
+
+                    const found = findCompressedOutput(
+                        value[key],
+                        depth + 1
+                    );
+
+                    if (found) {
+
+                        return found;
+
+                    }
+
+                }
+
+            }
+
+        }
+
+
+        return null;
+
+    }
+
+
+    // ==================================================
+    // FIND TOKEN STATISTICS
+    // ==================================================
+
+    function findStat(value, keys, depth = 0) {
+
+        if (depth > 6 || value == null) {
+
+            return undefined;
+
+        }
+
+
+        if (Array.isArray(value)) {
+
+            for (const item of value) {
+
+                const found = findStat(
+                    item,
+                    keys,
+                    depth + 1
+                );
+
+                if (found !== undefined) {
+
+                    return found;
+
+                }
+
+            }
+
+            return undefined;
+
+        }
+
+
+        if (typeof value === "object") {
+
+            for (const key of keys) {
+
+                if (
+                    value[key] !== undefined &&
+                    value[key] !== null
+                ) {
+
+                    return value[key];
+
+                }
+
+            }
+
+
+            for (const key of [
+                "data",
+                "result",
+                "output"
+            ]) {
+
+                const found = findStat(
+                    value[key],
+                    keys,
+                    depth + 1
+                );
+
+                if (found !== undefined) {
+
+                    return found;
+
+                }
+
+            }
+
+        }
+
+
+        return undefined;
+
+    }
+
+
+    // ==================================================
+    // EXISTING LLMLINGUA V4 COMPRESSION
+    // ==================================================
+
+    el.compressBtn.addEventListener("click", async () => {
+
+        const prompt =
+            el.promptInput.value.trim();
+
+        const targetReduction =
+            Number(el.compressionRange.value);
+
+
+        if (!prompt) {
+
+            el.statusMessage.textContent =
+                "Please enter a prompt to compress.";
+
+            return;
+
+        }
+
+
+        el.compressBtn.disabled = true;
+
+        el.compressLabel.textContent =
+            "Compressing...";
+
+        el.statusMessage.textContent =
+            "Connecting to LLMLingua V4...";
+
+        el.resultBadge.textContent =
+            "PROCESSING";
+
+
+        try {
+
+            const response = await fetch(
+                "/api/compress",
+                {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify({
+
+                        prompt,
+
+                        target_reduction: targetReduction
+
+                    })
+
+                }
+            );
+
+
+            const data =
+                await getJSONResponse(response);
+
+
+            if (!response.ok || !data.success) {
+
+                throw new Error(
+                    data.error || "Compression failed."
+                );
+
+            }
+
+
+            console.log(
+                "Complete V4 response:",
+                data
+            );
+
+
+            const nestedError =
+                findNestedError(data.data);
+
+
+            if (nestedError) {
+
+                throw new Error(nestedError);
+
+            }
+
+
+            const compressed =
+                findCompressedOutput(data.data);
+
+
+            if (!compressed) {
+
+                console.error(
+                    "Unexpected V4 response:",
+                    data
+                );
+
+                throw new Error(
+                    "V4 returned an unexpected response format. The full response is logged in the browser console."
+                );
+
+            }
+
+
+            // Output
+
+            el.compressedText.textContent =
+                compressed;
+
+
+            // Stats
+
+            el.originalTokens.textContent =
+
+                findStat(
+                    data.data,
+                    [
+                        "original_tokens",
+                        "original_token_count"
+                    ]
+                ) ?? "—";
+
+
+            el.compressedTokens.textContent =
+
+                findStat(
+                    data.data,
+                    [
+                        "compressed_tokens",
+                        "compressed_token_count"
+                    ]
+                ) ?? "—";
+
+
+            el.ratio.textContent =
+
+                findStat(
+                    data.data,
+                    [
+                        "compression_ratio",
+                        "ratio"
+                    ]
+                ) ?? "—";
+
+
+            // Before / after
+
+            el.originalCompare.textContent =
+                prompt;
+
+            el.compressedCompare.textContent =
+                compressed;
+
+
+            const before =
+                estimateTokens(prompt);
+
+            const after =
+                estimateTokens(compressed);
+
+
+            const savings = before > 0
+                ? Math.max(
+                    0,
+                    ((before - after) / before) * 100
+                )
+                : 0;
+
+
+            el.comparisonSavings.textContent =
+                `~${savings.toFixed(1)}% shorter (character estimate)`;
+
+
+            el.emptyState.hidden = true;
+
+            el.resultContent.hidden = false;
+
+            el.resultBadge.textContent =
+                "COMPLETED";
+
+            el.statusMessage.textContent =
+                "Prompt compressed successfully using LLMLingua V4.";
+
+            el.copyStatus.textContent = "";
+
+
+            lastCompression = {
+
+                input: prompt,
+
+                compressed,
+
+                reduction: targetReduction,
+
+                date: new Date().toISOString()
+
+            };
+
+
+            addHistory({
+
+                type: "V4 compression",
+
+                title: prompt.slice(0, 76),
+
+                input: prompt,
+
+                compressed,
+
+                reduction: targetReduction,
+
+                saved: false
+
+            });
+
+        }
+
+        catch (error) {
+
+            console.error(
+                "Compression error:",
+                error
+            );
+
+
+            el.statusMessage.textContent =
+                error.message;
+
+            el.resultBadge.textContent =
+                "ERROR";
+
+        }
+
+        finally {
+
+            el.compressBtn.disabled = false;
+
+            el.compressLabel.textContent =
+                "↯ Compress with V4";
+
+        }
+
+    });
+
+
+    // ==================================================
+    // COPY COMPRESSED PROMPT
+    // ==================================================
+
+    el.copyButton.addEventListener("click", async () => {
+
+        try {
+
+            await navigator.clipboard.writeText(
+                el.compressedText.textContent
+            );
+
+            el.copyStatus.textContent =
+                "Copied to clipboard.";
+
+        }
+
+        catch (error) {
+
+            el.copyStatus.textContent =
+                "Clipboard unavailable. Select and copy manually.";
+
+        }
+
+    });
+
+
+    // ==================================================
+    // CLEAR COMPRESSOR
+    // ==================================================
+
+    el.clearButton.addEventListener("click", () => {
+
+        el.promptInput.value = "";
+
+        el.compressedText.textContent = "";
+
+        el.originalTokens.textContent = "—";
+
+        el.compressedTokens.textContent = "—";
+
+        el.ratio.textContent = "—";
+
+        el.originalCompare.textContent = "";
+
+        el.compressedCompare.textContent = "";
+
+        el.comparisonSavings.textContent =
+            "Local length estimate";
+
+        el.resultContent.hidden = true;
+
+        el.emptyState.hidden = false;
+
+        el.resultBadge.textContent =
+            "WAITING";
+
+        el.statusMessage.textContent = "";
+
+        el.copyStatus.textContent = "";
+
+        el.tokenWarning.hidden = true;
+
+        lastCompression = null;
+
+        originalBeforeFit = null;
+
+        el.fitStatus.textContent = "";
+
+        el.undoFitBtn.hidden = true;
+
+        updateMeters();
+
+    });
+
+
+    // ==================================================
+    // COMPRESSION LEVEL
+    // ==================================================
+
+    el.compressionRange.addEventListener("input", () => {
+
+        el.rangeValue.textContent =
+            `${el.compressionRange.value}%`;
+
+    });
+
+
+    // ==================================================
+    // EXPORT COMPLETED PROMPT
+    // ==================================================
+
+    el.downloadCompletedTxt.addEventListener("click", () => {
+
+        const value =
+            el.completed.value.trim();
+
+
+        if (!value) {
+
+            return showToast(
+                "No completed prompt to download."
+            );
+
+        }
+
+
+        downloadFile(
+            "completed-prompt.txt",
+            value
+        );
+
+    });
+
+
+    el.downloadCompletedMd.addEventListener("click", () => {
+
+        const value =
+            el.completed.value.trim();
+
+
+        if (!value) {
+
+            return showToast(
+                "No completed prompt to download."
+            );
+
+        }
+
+
+        downloadFile(
+
+            "completed-prompt.md",
+
+            `# Completed prompt\n\n${value}\n`,
+
+            "text/markdown;charset=utf-8"
+
+        );
+
+    });
+
+
+    // ==================================================
+    // EXPORT COMPRESSED PROMPT
+    // ==================================================
+
+    el.downloadCompressed.addEventListener("click", () => {
+
+        const value =
+            el.compressedText.textContent.trim();
+
+
+        if (!value) {
+
+            return showToast(
+                "No compressed prompt to download."
+            );
+
+        }
+
+
+        downloadFile(
+            "compressed-prompt.txt",
+            value
+        );
+
+    });
+
+
+    // ==================================================
+    // EXPORT COMPARISON REPORT
+    // ==================================================
+
+    el.downloadReport.addEventListener("click", () => {
+
+        if (!lastCompression) {
+
+            return showToast(
+                "Run a V4 compression first."
+            );
+
+        }
+
+
+        const report = [
+
+            "# LLMLingua V4 Compression Report",
+
+            `Date: ${new Date(lastCompression.date).toLocaleString()}`,
+
+            `Selected reduction: ${lastCompression.reduction}%`,
+
+            "",
+
+            "## Original prompt",
+
+            lastCompression.input,
+
+            "",
+
+            "## Compressed prompt",
+
+            lastCompression.compressed,
+
+            "",
+
+            "## Browser-side estimates",
+
+            `Original tokens: ${estimateTokens(lastCompression.input)}`,
+
+            `Compressed tokens: ${estimateTokens(lastCompression.compressed)}`
+
+        ].join("\n");
+
+
+        downloadFile(
+
+            "v4-compression-report.md",
+
+            report,
+
+            "text/markdown;charset=utf-8"
+
+        );
+
+    });
+
+
+    // ==================================================
+    // SAVE PROMPT
+    // ==================================================
+
+    el.savePrompt.addEventListener("click", () => {
+
+        const prompt =
+            el.completed.value.trim();
+
+
+        if (!prompt) {
+
+            return showToast(
+                "Generate or enter a completed prompt first."
+            );
+
+        }
+
+
+        addHistory({
+
+            type: "Saved prompt",
+
+            title: prompt.slice(0, 76),
+
+            input: el.rough.value.trim(),
+
+            output: prompt,
+
+            saved: true
+
+        });
+
+
+        showToast(
+            "Prompt saved in this browser's library."
+        );
+
+    });
+
+
+    // ==================================================
+    // PROMPT LIBRARY
+    // ==================================================
 
     function renderHistory() {
 
@@ -808,72 +2352,86 @@ document.addEventListener("DOMContentLoaded", () => {
 
         history.forEach((item) => {
 
-            const card = document.createElement("article");
+            const card =
+                document.createElement("article");
 
-            card.className = "history-item";
-
-
-            const info = document.createElement("div");
-
-            info.className = "history-info";
+            card.className =
+                "library-item";
 
 
-            const title = document.createElement("strong");
+            const content =
+                document.createElement("div");
+
+            content.className =
+                "library-item-content";
+
+
+            const title =
+                document.createElement("strong");
 
             title.textContent =
-                item.title || item.type || "Saved prompt";
+                item.title || item.type || "Prompt";
 
 
-            const meta = document.createElement("small");
-
-            const date = item.createdAt
-                ? new Date(item.createdAt).toLocaleString()
-                : "";
+            const meta =
+                document.createElement("small");
 
             meta.textContent =
-                `${item.type || "Prompt"} · ${date}`;
+                `${item.type || "Prompt"} · ${item.createdAt ? new Date(item.createdAt).toLocaleString() : ""}`;
 
 
-            info.append(title, meta);
+            const preview =
+                document.createElement("p");
+
+            preview.textContent =
+                (
+                    item.output ||
+                    item.compressed ||
+                    item.input ||
+                    ""
+                ).slice(0, 170);
 
 
-            const actions = document.createElement("div");
-
-            actions.className = "history-actions";
-
-
-            // Load button
-
-            const loadButton = document.createElement("button");
-
-            loadButton.className = "small-button";
-
-            loadButton.type = "button";
-
-            loadButton.textContent = "Load";
+            content.append(
+                title,
+                meta,
+                preview
+            );
 
 
-            loadButton.addEventListener("click", () => {
+            const actions =
+                document.createElement("div");
+
+            actions.className =
+                "library-actions";
+
+
+            // LOAD
+
+            const load =
+                document.createElement("button");
+
+            load.className =
+                "small-outline-button";
+
+            load.type = "button";
+
+            load.textContent = "Load";
+
+
+            load.addEventListener("click", () => {
 
                 if (item.output) {
 
-                    el.completedPrompt.value =
+                    el.completed.value =
                         item.output;
 
-                    updatePromptMeters();
+                    updateMeters();
 
                     updateQuality();
-                }
 
+                    setSource("completed");
 
-                if (item.input) {
-
-                    el.promptInput.value =
-                        item.type === "V4 compression"
-                            ? item.input
-                            : item.input;
-
-                    updatePromptMeters();
                 }
 
 
@@ -895,78 +2453,97 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     el.resultContent.hidden = false;
 
-                    el.resultBadge.textContent = "HISTORY";
+                    el.resultBadge.textContent =
+                        "LIBRARY";
+
+                    updateMeters();
+
+                }
+
+                else if (item.input && !item.output) {
+
+                    el.promptInput.value =
+                        item.input;
+
+                    updateMeters();
+
                 }
 
 
-                document
-                    .getElementById("workspace")
-                    .scrollIntoView({
-                        behavior: "smooth"
-                    });
+                location.hash = "workspace";
 
-
-                showToast("History item loaded.");
+                showToast(
+                    "Prompt loaded into workspace."
+                );
 
             });
 
 
-            // Export button
+            // EXPORT
 
-            const exportButton = document.createElement("button");
+            const download =
+                document.createElement("button");
 
-            exportButton.className = "text-button";
+            download.className =
+                "small-outline-button";
 
-            exportButton.type = "button";
+            download.type = "button";
 
-            exportButton.textContent = "Export";
+            download.textContent = "Export";
 
 
-            exportButton.addEventListener("click", () => {
+            download.addEventListener("click", () => {
 
-                const content =
+                const text =
                     item.compressed ||
                     item.output ||
                     item.input ||
                     "";
 
                 downloadFile(
-                    `${safeFilename(item.title)}.txt`,
-                    content
+                    `${safeName(item.title)}.txt`,
+                    text
                 );
 
             });
 
 
-            // Delete button
+            // DELETE
 
-            const deleteButton = document.createElement("button");
+            const remove =
+                document.createElement("button");
 
-            deleteButton.className = "text-button danger-text";
+            remove.className =
+                "small-text-button danger-button";
 
-            deleteButton.type = "button";
+            remove.type = "button";
 
-            deleteButton.textContent = "Delete";
+            remove.textContent = "Delete";
 
 
-            deleteButton.addEventListener("click", () => {
+            remove.addEventListener("click", () => {
 
                 history = history.filter(
-                    (entry) => entry.id !== item.id
+                    entry => entry.id !== item.id
                 );
 
-                persistHistory();
+                saveHistory();
 
             });
 
 
             actions.append(
-                loadButton,
-                exportButton,
-                deleteButton
+                load,
+                download,
+                remove
             );
 
-            card.append(info, actions);
+
+            card.append(
+                content,
+                actions
+            );
+
 
             el.historyList.append(card);
 
@@ -975,99 +2552,41 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // Save prompt
-
-    el.savePromptBtn.addEventListener("click", () => {
-
-        const output = el.completedPrompt.value.trim();
-
-        if (!output) {
-
-            showToast(
-                "Enter or generate a prompt before saving."
-            );
-
-            return;
-        }
-
-
-        addHistory({
-
-            type: "Saved prompt",
-
-            title: output.slice(0, 72),
-
-            input: el.roughPrompt.value.trim(),
-
-            output,
-
-            saved: true
-
-        });
-
-
-        showToast(
-            "Prompt saved to your local library."
-        );
-
-    });
-
-
-    // Clear history
-
-    el.clearHistoryBtn.addEventListener("click", () => {
-
-        if (!history.length) return;
-
-        if (!window.confirm(
-            "Clear all locally stored prompt history and saved prompts?"
-        )) return;
-
-
-        history = [];
-
-        persistHistory();
-
-        showToast("Local prompt history cleared.");
-
-    });
-
-
-    // ===================================
+    // ==================================================
     // ANALYTICS
-    // ===================================
+    // ==================================================
 
     function renderAnalytics() {
 
         const compressions = history.filter(
-            (item) =>
+            item =>
                 item.type === "V4 compression" &&
                 item.compressed
         );
 
 
-        const savedPrompts = history.filter(
-            (item) =>
+        const savedItems = history.filter(
+            item =>
                 item.saved ||
                 item.type === "Saved prompt"
         );
 
 
-        let tokenSavings = 0;
+        let tokensSaved = 0;
 
-        let reductions = [];
+        const reductions = [];
 
 
-        compressions.forEach((item) => {
+        compressions.forEach(item => {
 
             const before =
-                estimatedTokens(item.input || "");
+                estimateTokens(item.input || "");
 
             const after =
-                estimatedTokens(item.compressed || "");
+                estimateTokens(item.compressed || "");
 
 
-            tokenSavings += Math.max(
+            tokensSaved += Math.max(
                 0,
                 before - after
             );
@@ -1078,7 +2597,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 reductions.push(
                     Math.max(
                         0,
-                        (before - after) / before * 100
+                        ((before - after) / before) * 100
                     )
                 );
 
@@ -1088,506 +2607,79 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
         const average = reductions.length
-            ? reductions.reduce((a, b) => a + b, 0) / reductions.length
+
+            ? reductions.reduce(
+                (a, b) => a + b,
+                0
+            ) / reductions.length
+
             : 0;
 
 
         el.analyticsRuns.textContent =
-            formatNumber(compressions.length);
+            fmt(compressions.length);
 
-        el.analyticsTokensSaved.textContent =
-            formatNumber(tokenSavings);
+        el.analyticsSaved.textContent =
+            fmt(tokensSaved);
 
-        el.analyticsAvgReduction.textContent =
+        el.analyticsAvg.textContent =
             `${average.toFixed(1)}%`;
 
-        el.analyticsSavedPrompts.textContent =
-            formatNumber(savedPrompts.length);
+        el.analyticsPrompts.textContent =
+            fmt(savedItems.length);
 
     }
 
 
-    // ===================================
-    // EXPORT COMPLETED PROMPT
-    // ===================================
+    // ==================================================
+    // CLEAR HISTORY
+    // ==================================================
 
-    el.downloadCompletedTxt.addEventListener("click", () => {
+    el.clearHistory.addEventListener("click", () => {
 
-        const text =
-            el.completedPrompt.value.trim();
-
-        if (!text) {
-
-            return showToast(
-                "There is no completed prompt to export."
-            );
-        }
+        if (!history.length) return;
 
 
-        downloadFile(
-            "completed-prompt.txt",
-            text
+        if (!confirm(
+            "Clear all prompts stored in this browser? This cannot be undone."
+        )) return;
+
+
+        history = [];
+
+        saveHistory();
+
+        showToast(
+            "Prompt library cleared."
         );
 
     });
 
 
-    el.downloadCompletedMd.addEventListener("click", () => {
-
-        const text =
-            el.completedPrompt.value.trim();
-
-        if (!text) {
-
-            return showToast(
-                "There is no completed prompt to export."
-            );
-        }
-
-
-        downloadFile(
-
-            "completed-prompt.md",
-
-            `# Completed Prompt\n\n${text}\n`,
-
-            "text/markdown;charset=utf-8"
-
-        );
-
-    });
-
-
-    // ===================================
-    // EXPORT COMPRESSED PROMPT
-    // ===================================
-
-    el.downloadCompressedTxt.addEventListener("click", () => {
-
-        const text =
-            el.compressedText.textContent.trim();
-
-        if (!text) {
-
-            return showToast(
-                "There is no compressed prompt to export."
-            );
-        }
-
-
-        downloadFile(
-            "compressed-prompt.txt",
-            text
-        );
-
-    });
-
-
-    // ===================================
-    // EXPORT COMPARISON REPORT
-    // ===================================
-
-    el.downloadReportBtn.addEventListener("click", () => {
-
-        if (!lastCompression) {
-
-            return showToast(
-                "Run a compression first."
-            );
-        }
-
-
-        const report = [
-
-            "# LLMLingua V4 Compression Report",
-
-            `Date: ${new Date(lastCompression.createdAt).toLocaleString()}`,
-
-            `Target reduction: ${lastCompression.targetReduction}%`,
-
-            "",
-
-            "## Original prompt",
-
-            lastCompression.input,
-
-            "",
-
-            "## Compressed prompt",
-
-            lastCompression.compressed,
-
-            "",
-
-            "## Estimates",
-
-            `Original tokens (approx.): ${estimatedTokens(lastCompression.input)}`,
-
-            `Compressed tokens (approx.): ${estimatedTokens(lastCompression.compressed)}`
-
-        ].join("\n");
-
-
-        downloadFile(
-            "v4-compression-report.md",
-            report,
-            "text/markdown;charset=utf-8"
-        );
-
-    });
-
-
-    // ===================================
-    // V4 COMPRESSION
-    // ===================================
-
-    el.compressBtn.addEventListener("click", async () => {
-
-        const prompt =
-            el.promptInput.value.trim();
-
-        const targetReduction =
-            Number(el.compressionRange.value);
-
-
-        if (!prompt) {
-
-            el.statusMessage.textContent =
-                "Please enter a prompt to compress.";
-
-            return;
-        }
-
-
-        el.compressBtn.disabled = true;
-
-        el.buttonLabel.textContent =
-            "Compressing...";
-
-        el.statusMessage.textContent =
-            "Connecting to LLMLingua V4...";
-
-        el.resultBadge.textContent =
-            "PROCESSING";
-
-
-        try {
-
-            const response = await fetch("/api/compress", {
-
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-
-                    prompt,
-
-                    target_reduction: targetReduction
-
-                })
-
-            });
-
-
-            const data =
-                await getJSONResponse(response);
-
-
-            if (!response.ok || !data.success) {
-
-                throw new Error(
-                    data.error || "Compression failed."
-                );
-            }
-
-
-            // Detect errors returned by the Hugging Face Space.
-
-            if (
-                data.data &&
-                typeof data.data === "object" &&
-                data.data.success === false
-            ) {
-
-                throw new Error(
-                    data.data.error ||
-                    "The Hugging Face Space rejected the prompt."
-                );
-            }
-
-
-            if (
-                data.data &&
-                data.data.data &&
-                data.data.data.success === false
-            ) {
-
-                throw new Error(
-                    data.data.data.error ||
-                    "The Hugging Face Space rejected the prompt."
-                );
-            }
-
-
-            console.log(
-                "Complete V4 response:",
-                data
-            );
-
-
-            const result =
-                normalizeResult(data.data);
-
-
-            if (
-                typeof result.compressed !== "string" ||
-                !result.compressed.trim()
-            ) {
-
-                console.error(
-                    "Unexpected V4 response:",
-                    data
-                );
-
-                throw new Error(
-                    "V4 returned an unexpected response format. Inspect the complete V4 response in the browser console."
-                );
-            }
-
-
-            const compressed =
-                result.compressed.trim();
-
-
-            // Display output
-
-            el.compressedText.textContent =
-                compressed;
-
-
-            // Statistics
-
-            el.originalTokens.textContent =
-                result.original ?? "—";
-
-            el.compressedTokens.textContent =
-                result.compressedTokens ?? "—";
-
-            el.compressionRatio.textContent =
-                result.ratio ?? "—";
-
-
-            // Before/after comparison
-
-            el.originalCompare.textContent =
-                prompt;
-
-            el.compressedCompare.textContent =
-                compressed;
-
-
-            const beforeEstimate =
-                estimatedTokens(prompt);
-
-            const afterEstimate =
-                estimatedTokens(compressed);
-
-            const savings = beforeEstimate > 0
-                ? Math.max(
-                    0,
-                    (beforeEstimate - afterEstimate) / beforeEstimate * 100
-                )
-                : 0;
-
-
-            el.comparisonSavings.textContent =
-                `Approx. ${savings.toFixed(1)}% shorter by characters`;
-
-
-            // Update interface
-
-            el.emptyState.hidden = true;
-
-            el.resultContent.hidden = false;
-
-            el.resultBadge.textContent =
-                "COMPLETED";
-
-            el.statusMessage.textContent =
-                "Prompt compressed successfully using LLMLingua V4.";
-
-            el.copyStatus.textContent = "";
-
-
-            // Store successful compression
-
-            lastCompression = {
-
-                input: prompt,
-
-                compressed,
-
-                targetReduction,
-
-                createdAt: new Date().toISOString()
-
-            };
-
-
-            addHistory({
-
-                type: "V4 compression",
-
-                title: prompt.slice(0, 72),
-
-                input: prompt,
-
-                compressed,
-
-                targetReduction,
-
-                saved: false
-
-            });
-
-        } catch (error) {
-
-            console.error(
-                "Compression error:",
-                error
-            );
-
-            el.statusMessage.textContent =
-                error.message;
-
-            el.resultBadge.textContent =
-                "ERROR";
-
-        } finally {
-
-            el.compressBtn.disabled = false;
-
-            el.buttonLabel.textContent =
-                "⚡ Compress with V4";
-
-        }
-
-    });
-
-
-    // ===================================
-    // COPY COMPRESSED PROMPT
-    // ===================================
-
-    el.copyButton.addEventListener("click", async () => {
-
-        try {
-
-            await navigator.clipboard.writeText(
-                el.compressedText.textContent
-            );
-
-            el.copyStatus.textContent =
-                "Copied!";
-
-        } catch (error) {
-
-            el.copyStatus.textContent =
-                "Unable to copy. Select the text and copy manually.";
-
-        }
-
-    });
-
-
-    // ===================================
-    // CLEAR COMPRESSOR
-    // ===================================
-
-    el.clearButton.addEventListener("click", () => {
-
-        el.promptInput.value = "";
-
-        el.compressedText.textContent = "";
-
-        el.originalTokens.textContent = "—";
-
-        el.compressedTokens.textContent = "—";
-
-        el.compressionRatio.textContent = "—";
-
-        el.originalCompare.textContent = "";
-
-        el.compressedCompare.textContent = "";
-
-        el.comparisonSavings.textContent =
-            "Local estimate";
-
-        el.resultContent.hidden = true;
-
-        el.emptyState.hidden = false;
-
-        el.resultBadge.textContent =
-            "WAITING";
-
-        el.statusMessage.textContent = "";
-
-        el.copyStatus.textContent = "";
-
-        el.tokenWarning.hidden = true;
-
-        lastCompression = null;
-
-        updatePromptMeters();
-
-    });
-
-
-    // ===================================
-    // COMPRESSION RANGE
-    // ===================================
-
-    el.compressionRange.addEventListener("change", () => {
-
-        el.rangeValue.textContent =
-            `${el.compressionRange.value}%`;
-
-    });
-
-
-    el.compressionRange.addEventListener("input", () => {
-
-        el.rangeValue.textContent =
-            `${el.compressionRange.value}%`;
-
-    });
-
-
-    el.promptInput.addEventListener(
-        "input",
-        updatePromptMeters
-    );
-
-
-    // ===================================
+    // ==================================================
     // DARK / LIGHT THEME
-    // ===================================
+    // ==================================================
 
     function applyTheme(theme) {
 
         document.body.classList.toggle(
-            "dark-theme",
-            theme === "dark"
+            "light-theme",
+            theme === "light"
         );
 
 
         el.themeToggle.textContent =
-            theme === "dark"
-                ? "☀️ Light"
-                : "🌙 Dark";
+            theme === "light"
+                ? "☾"
+                : "☀";
+
+
+        el.themeToggle.setAttribute(
+            "aria-label",
+            theme === "light"
+                ? "Switch to dark theme"
+                : "Switch to light theme"
+        );
 
 
         try {
@@ -1597,22 +2689,31 @@ document.addEventListener("DOMContentLoaded", () => {
                 theme
             );
 
-        } catch (error) {
+        }
+
+        catch (error) {
+
             // Theme preference is optional.
+
         }
 
     }
 
 
-    let initialTheme = "light";
+    let initialTheme = "dark";
+
 
     try {
 
         initialTheme =
-            localStorage.getItem(THEME_KEY) || "light";
+            localStorage.getItem(THEME_KEY) || "dark";
 
-    } catch (error) {
-        // Use the light theme if storage is unavailable.
+    }
+
+    catch (error) {
+
+        // Use dark mode by default.
+
     }
 
 
@@ -1622,24 +2723,28 @@ document.addEventListener("DOMContentLoaded", () => {
     el.themeToggle.addEventListener("click", () => {
 
         applyTheme(
-            document.body.classList.contains("dark-theme")
-                ? "light"
-                : "dark"
+            document.body.classList.contains("light-theme")
+                ? "dark"
+                : "light"
         );
 
     });
 
 
-    // ===================================
+    // ==================================================
     // INITIAL RENDER
-    // ===================================
+    // ==================================================
 
-    updatePromptMeters();
+    updateMeters();
+
+    updateToolMeters();
 
     updateQuality();
 
     renderHistory();
 
     renderAnalytics();
+
+    setSource("completed");
 
 });
