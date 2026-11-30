@@ -1,6 +1,4 @@
 import os
-import traceback
-
 from flask import Flask, request, jsonify, render_template
 from google import genai
 from gradio_client import Client
@@ -34,7 +32,7 @@ SPACE_APP_API_KEY = os.getenv("SPACE_APP_API_KEY")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 # ==========================================
@@ -73,8 +71,7 @@ def complete_prompt():
 
         prompt = data.get("prompt", "").strip()
 
-
-        # Validate input
+        # Validate prompt
 
         if not prompt:
 
@@ -82,7 +79,6 @@ def complete_prompt():
                 "success": False,
                 "error": "Please enter a project idea."
             }), 400
-
 
         # Validate API key
 
@@ -92,7 +88,6 @@ def complete_prompt():
                 "success": False,
                 "error": "Gemini API key is not configured in Render."
             }), 500
-
 
         # ==================================
         # PROMPT ENGINEERING INSTRUCTIONS
@@ -110,42 +105,52 @@ You are an expert AI prompt engineer specializing in:
 - Python development
 - Embedded systems
 
-Transform the user's short project idea into a detailed,
-professional and implementation-ready prompt.
+Your task is to transform the user's short project idea
+into a detailed, professional and implementation-ready prompt.
+
+Expand the original idea while preserving its intention.
 
 STRUCTURE THE COMPLETED PROMPT USING:
 
 1. PROJECT OVERVIEW
+
 Explain the project and its purpose.
 
 2. PROJECT OBJECTIVES
+
 Specify what the project must achieve.
 
 3. FUNCTIONAL REQUIREMENTS
+
 Explain all important features and expected behavior.
 
 4. TECHNICAL REQUIREMENTS
+
 Specify algorithms, architecture and technical details.
 
 5. TECHNOLOGIES AND LIBRARIES
+
 Recommend relevant programming languages,
 frameworks, libraries and tools.
 
 6. IMPLEMENTATION STEPS
+
 Provide a logical step-by-step development plan.
 
 7. EXPECTED OUTPUT
+
 Describe the expected final result.
 
 8. CONSTRAINTS AND EDGE CASES
+
 Include important limitations and possible failure cases.
 
 IMPORTANT INSTRUCTIONS:
 
-- Preserve the user's original project intention.
+- Preserve the original project intention.
 - Make the prompt detailed and technically accurate.
-- Include practical technical details.
-- Recommend relevant algorithms and technologies.
+- Include practical implementation details.
+- Specify relevant algorithms and technologies.
 - Avoid unnecessary explanations.
 - Do not invent unsupported requirements.
 - Make the result suitable for an AI coding assistant.
@@ -156,12 +161,13 @@ USER'S ORIGINAL PROJECT IDEA:
 {prompt}
 """
 
-
         # ==================================
         # GEMINI GENERATION
         # ==================================
 
-        app.logger.info("Starting Gemini prompt completion.")
+        app.logger.info(
+            "Starting Gemini prompt completion."
+        )
 
         response = gemini_client.interactions.create(
 
@@ -170,7 +176,8 @@ USER'S ORIGINAL PROJECT IDEA:
             input=instruction,
 
             generation_config={
-                "thinking_level": "low"
+                "thinking_level": "low",
+                "max_output_tokens": 1800
             },
 
             timeout=45,
@@ -179,9 +186,8 @@ USER'S ORIGINAL PROJECT IDEA:
 
         )
 
-
         # ==================================
-        # EXTRACT RESPONSE
+        # EXTRACT GEMINI OUTPUT
         # ==================================
 
         completed_prompt = response.output_text
@@ -192,9 +198,9 @@ USER'S ORIGINAL PROJECT IDEA:
                 "Gemini returned an empty response."
             )
 
-
-        app.logger.info("Gemini prompt completed successfully.")
-
+        app.logger.info(
+            "Gemini prompt completed successfully."
+        )
 
         return jsonify({
 
@@ -206,18 +212,64 @@ USER'S ORIGINAL PROJECT IDEA:
 
         })
 
-
     except Exception as e:
+
+        error = str(e)
 
         app.logger.exception(
             "Gemini prompt completion failed."
         )
 
+        # Handle temporary overload
+
+        if "503" in error or "UNAVAILABLE" in error:
+
+            return jsonify({
+
+                "success": False,
+
+                "error": (
+                    "Gemini is temporarily busy. "
+                    "Please try again in a few seconds."
+                )
+
+            }), 503
+
+        # Handle API quota
+
+        if "429" in error or "RESOURCE_EXHAUSTED" in error:
+
+            return jsonify({
+
+                "success": False,
+
+                "error": (
+                    "Gemini API quota exceeded. "
+                    "Check your Google AI Studio quota."
+                )
+
+            }), 429
+
+        # Handle timeout
+
+        if "timeout" in error.lower():
+
+            return jsonify({
+
+                "success": False,
+
+                "error": (
+                    "Gemini took too long to respond. "
+                    "Please try again."
+                )
+
+            }), 504
+
         return jsonify({
 
             "success": False,
 
-            "error": str(e)
+            "error": error
 
         }), 500
 
@@ -240,7 +292,6 @@ def compress_prompt():
             30
         )
 
-
         if not prompt:
 
             return jsonify({
@@ -250,7 +301,6 @@ def compress_prompt():
                 "error": "Please enter a prompt."
 
             }), 400
-
 
         if not SPACE_APP_API_KEY:
 
@@ -262,7 +312,6 @@ def compress_prompt():
 
             }), 500
 
-
         if not HF_SPACE_ID:
 
             return jsonify({
@@ -273,9 +322,7 @@ def compress_prompt():
 
             }), 500
 
-
         target_reduction = int(target_reduction)
-
 
         if target_reduction not in [20, 30, 40, 50, 60]:
 
@@ -287,7 +334,6 @@ def compress_prompt():
 
             }), 400
 
-
         # Connect to existing Hugging Face Space
 
         client = Client(
@@ -297,7 +343,6 @@ def compress_prompt():
             hf_token=HF_TOKEN
 
         )
-
 
         # Call existing LLMLingua V4 model
 
@@ -312,7 +357,6 @@ def compress_prompt():
             api_name=HF_SPACE_API_NAME
 
         )
-
 
         # Normalize Gradio response
 
@@ -336,7 +380,6 @@ def compress_prompt():
 
             }
 
-
         return jsonify({
 
             "success": True,
@@ -345,11 +388,10 @@ def compress_prompt():
 
         })
 
-
     except Exception as e:
 
         app.logger.exception(
-            "LLMLingua V4 compression failed."
+            "Compression error."
         )
 
         return jsonify({
