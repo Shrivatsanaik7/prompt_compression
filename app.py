@@ -4,14 +4,15 @@ from flask import Flask, request, jsonify, render_template
 from google import genai
 from gradio_client import Client
 
+
 app = Flask(__name__)
 
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
 
 
-# ==========================================
+# ==================================================
 # CONFIGURATION
-# ==========================================
+# ==================================================
 
 # Hugging Face
 
@@ -48,9 +49,9 @@ GEMINI_TIMEOUT_MS = int(
 )
 
 
-# ==========================================
+# ==================================================
 # GEMINI CLIENT
-# ==========================================
+# ==================================================
 
 gemini_client = (
     genai.Client(api_key=GEMINI_API_KEY)
@@ -59,9 +60,9 @@ gemini_client = (
 )
 
 
-# ==========================================
+# ==================================================
 # COMMON HELPERS
-# ==========================================
+# ==================================================
 
 def json_error(message, status=400):
 
@@ -89,6 +90,7 @@ def read_prompt_payload():
         raise ValueError("Please enter a prompt.")
 
     if len(prompt) > MAX_PROMPT_CHARS:
+
         raise ValueError(
             f"Prompt is too long. Maximum is {MAX_PROMPT_CHARS:,} characters."
         )
@@ -96,9 +98,9 @@ def read_prompt_payload():
     return data, prompt
 
 
-# ==========================================
+# ==================================================
 # GEMINI GENERATION HELPER
-# ==========================================
+# ==================================================
 
 def generate_with_gemini(
     instruction,
@@ -106,6 +108,7 @@ def generate_with_gemini(
 ):
 
     if not gemini_client:
+
         raise RuntimeError(
             "Gemini API key is not configured in Render."
         )
@@ -130,22 +133,23 @@ def generate_with_gemini(
 
     )
 
-    text = (
+    result = (
         getattr(response, "output_text", None)
         or ""
     ).strip()
 
-    if not text:
+    if not result:
+
         raise RuntimeError(
             "Gemini returned an empty response."
         )
 
-    return text
+    return result
 
 
-# ==========================================
+# ==================================================
 # GEMINI ERROR HANDLER
-# ==========================================
+# ==================================================
 
 def gemini_error_response(exc):
 
@@ -154,13 +158,13 @@ def gemini_error_response(exc):
     lowered = message.lower()
 
     app.logger.exception(
-        "Gemini request failed"
+        "Gemini request failed."
     )
 
     if "503" in message or "unavailable" in lowered:
 
         return json_error(
-            "Gemini is temporarily busy. Please try again in a few seconds.",
+            "Gemini is temporarily busy. Please try again.",
             503
         )
 
@@ -171,7 +175,7 @@ def gemini_error_response(exc):
     ):
 
         return json_error(
-            "Gemini API quota is unavailable or exhausted. Check your Google AI Studio quota.",
+            "Gemini API quota exceeded. Check your Google AI Studio quota.",
             429
         )
 
@@ -185,9 +189,9 @@ def gemini_error_response(exc):
     return json_error(message, 500)
 
 
-# ==========================================
+# ==================================================
 # HOME PAGE
-# ==========================================
+# ==================================================
 
 @app.route("/")
 def home():
@@ -195,9 +199,9 @@ def home():
     return render_template("index.html")
 
 
-# ==========================================
+# ==================================================
 # EXISTING GEMINI PROMPT COMPLETION
-# ==========================================
+# ==================================================
 
 @app.route("/api/complete", methods=["POST"])
 def complete_prompt():
@@ -210,30 +214,30 @@ def complete_prompt():
 
 You are an expert AI prompt engineer.
 
-Transform the user's short project idea into a clear,
-technically useful, implementation-ready prompt
-for an AI coding assistant.
+Transform the user's short project idea into
+a clear, technically useful and implementation-ready
+prompt for an AI coding assistant.
 
 Include these sections when relevant:
 
-PROJECT OVERVIEW
-OBJECTIVES
-FUNCTIONAL REQUIREMENTS
-TECHNICAL REQUIREMENTS
-TECHNOLOGIES
-IMPLEMENTATION STEPS
-EXPECTED OUTPUT
-CONSTRAINTS
+1. PROJECT OVERVIEW
+2. OBJECTIVES
+3. FUNCTIONAL REQUIREMENTS
+4. TECHNICAL REQUIREMENTS
+5. TECHNOLOGIES
+6. IMPLEMENTATION STEPS
+7. EXPECTED OUTPUT
+8. CONSTRAINTS
 
 LENGTH REQUIREMENTS:
 
-- Keep the completed prompt concise and practical.
+- Keep the completed prompt concise.
 - Aim for fewer than 400 tokens.
 - Do not exceed 450 generated tokens.
-- Prefer concrete requirements over explanations.
-- Preserve the user's original intention.
-- Preserve numbers, technical terms and constraints.
+- Preserve the original intention.
+- Preserve technical terms, numbers and constraints.
 - Do not invent unsupported requirements.
+- Prefer concrete requirements over explanations.
 
 Return only the completed prompt.
 
@@ -244,7 +248,7 @@ USER'S PROJECT IDEA:
 """
 
         app.logger.info(
-            "Starting Gemini prompt completion"
+            "Starting Gemini prompt completion."
         )
 
         completed_prompt = generate_with_gemini(
@@ -253,7 +257,7 @@ USER'S PROJECT IDEA:
         )
 
         app.logger.info(
-            "Gemini prompt completion succeeded"
+            "Gemini prompt completion succeeded."
         )
 
         return jsonify({
@@ -266,18 +270,20 @@ USER'S PROJECT IDEA:
 
         })
 
+
     except ValueError as exc:
 
         return json_error(str(exc), 400)
+
 
     except Exception as exc:
 
         return gemini_error_response(exc)
 
 
-# ==========================================
-# NEW AI PROMPT TOOLS
-# ==========================================
+# ==================================================
+# AI PROMPT TOOLKIT
+# ==================================================
 
 @app.route("/api/prompt-tools", methods=["POST"])
 def prompt_tools():
@@ -291,12 +297,11 @@ def prompt_tools():
         language = data.get("language", "English")
 
 
-        # Validate action
-
         allowed_actions = {
 
             "improve",
             "shorten",
+            "fit",
             "translate",
             "variations"
 
@@ -310,34 +315,38 @@ def prompt_tools():
             )
 
 
-        # ==================================
+        # ------------------------------------------
         # PROMPT IMPROVER
-        # ==================================
+        # ------------------------------------------
 
         if action == "improve":
 
             instruction = f"""
 
-You are a careful prompt editor.
+You are an expert prompt engineer.
 
-Improve the prompt below without changing what
-the user is asking for.
+Improve the following prompt without changing
+its original intention.
 
-Make it clearer, more specific and easier for
-an AI model to follow.
+Improve:
+
+- Clarity
+- Specificity
+- Technical accuracy
+- Structure
+- Instructions
 
 Preserve:
 
 - Technical terms
-- Named tools
 - Numbers
-- Constraints
+- Conditions
 - Negations
-- Requirements
+- Constraints
+- Named tools
+- Required outputs
 
-Do not add unsupported features.
-
-Keep the prompt concise.
+Do not invent unsupported requirements.
 
 Return only the improved prompt.
 
@@ -350,9 +359,9 @@ SOURCE PROMPT:
             max_tokens = 650
 
 
-        # ==================================
+        # ------------------------------------------
         # PROMPT SHORTENER
-        # ==================================
+        # ------------------------------------------
 
         elif action == "shorten":
 
@@ -360,22 +369,27 @@ SOURCE PROMPT:
 
 You are a precision prompt editor.
 
-Shorten the following prompt while preserving
-its original meaning and important requirements.
+Shorten the following prompt.
 
-Keep:
+Remove:
 
+- Repetition
+- Filler words
+- Unnecessary explanations
+- Redundant instructions
+
+Preserve:
+
+- Original intention
 - Technical terminology
 - Numbers
 - Conditions
 - Negations
 - Constraints
 - Input/output expectations
-- Requested deliverables
+- Important requirements
 
-Remove repetition, filler and unnecessary wording.
-
-Do not remove essential instructions.
+Do not change the meaning.
 
 Return only the shortened prompt.
 
@@ -388,9 +402,50 @@ SOURCE PROMPT:
             max_tokens = 500
 
 
-        # ==================================
+        # ------------------------------------------
+        # AUTO-FIT TO V4
+        # ------------------------------------------
+
+        elif action == "fit":
+
+            instruction = f"""
+
+You are a precision prompt editor preparing
+input for an AI model with a strict 512-token limit.
+
+Rewrite the source prompt so that it is concise
+and suitable for LLMLingua V4.
+
+IMPORTANT:
+
+- Target approximately 250-300 tokens.
+- Generate no more than 320 output tokens.
+- Preserve the original objective.
+- Preserve important technical terminology.
+- Preserve numbers and measurements.
+- Preserve conditions and negations.
+- Preserve essential constraints.
+- Preserve expected outputs.
+- Remove repetition and filler.
+- Combine related requirements.
+- Do not invent new features.
+- Do not remove important instructions.
+- Do not claim an exact token count.
+
+Return only the rewritten prompt.
+
+SOURCE PROMPT:
+
+{prompt}
+
+"""
+
+            max_tokens = 320
+
+
+        # ------------------------------------------
         # PROMPT TRANSLATOR
-        # ==================================
+        # ------------------------------------------
 
         elif action == "translate":
 
@@ -408,19 +463,22 @@ SOURCE PROMPT:
 
             instruction = f"""
 
-Translate the following prompt into
-{language.strip()}.
+Translate the following prompt into {language.strip()}.
 
 Preserve:
 
-- Meaning
+- Original meaning
 - Formatting
 - Technical terminology
 - Code identifiers
 - Product names
 - Numbers
+- Conditions
 - Constraints
 - Negations
+
+Do not translate programming keywords
+or library names unnecessarily.
 
 Do not add explanations.
 
@@ -435,38 +493,44 @@ SOURCE PROMPT:
             max_tokens = 900
 
 
-        # ==================================
+        # ------------------------------------------
         # PROMPT VARIATIONS
-        # ==================================
+        # ------------------------------------------
 
         else:
 
             instruction = f"""
 
-Create exactly three genuinely different
-alternative versions of the following prompt.
+Generate exactly THREE different versions
+of the following prompt.
 
-All three versions must preserve:
+VERSION 1:
+Clear and concise.
+
+VERSION 2:
+Detailed and technical.
+
+VERSION 3:
+Structured and implementation-focused.
+
+All versions must preserve:
 
 - Original goal
-- Technical terms
 - Facts
+- Technical terms
+- Numbers
 - Constraints
 - Negations
 - Requirements
 
-Make each version structurally different.
-
 Do not invent unsupported features.
-
-Keep each version concise and implementation-ready.
 
 Separate the versions using this exact separator
 on a line by itself:
 
 [[PROMPT_VARIATION]]
 
-Return only the three prompt versions.
+Return only the three prompts.
 
 SOURCE PROMPT:
 
@@ -474,12 +538,17 @@ SOURCE PROMPT:
 
 """
 
-            max_tokens = 1400
+            max_tokens = 1200
 
 
-        # ==================================
-        # GENERATE RESULT
-        # ==================================
+        # ------------------------------------------
+        # GEMINI GENERATION
+        # ------------------------------------------
+
+        app.logger.info(
+            "Starting prompt tool: %s",
+            action
+        )
 
         result = generate_with_gemini(
 
@@ -507,14 +576,15 @@ SOURCE PROMPT:
 
         return json_error(str(exc), 400)
 
+
     except Exception as exc:
 
         return gemini_error_response(exc)
 
 
-# ==========================================
+# ==================================================
 # EXISTING LLMLINGUA V4 COMPRESSION
-# ==========================================
+# ==================================================
 
 @app.route("/api/compress", methods=["POST"])
 def compress_prompt():
@@ -557,7 +627,7 @@ def compress_prompt():
             )
 
 
-        # Connect to Hugging Face Space
+        # Connect to existing Hugging Face Space
 
         client = Client(
 
@@ -590,7 +660,7 @@ def compress_prompt():
         )
 
 
-        # Detect known error responses
+        # Detect known error envelopes.
 
         if isinstance(result, dict):
 
@@ -634,18 +704,19 @@ def compress_prompt():
 
         return json_error(str(exc), 400)
 
+
     except Exception as exc:
 
         app.logger.exception(
-            "V4 compression error"
+            "V4 compression error."
         )
 
         return json_error(str(exc), 500)
 
 
-# ==========================================
+# ==================================================
 # HEALTH CHECK
-# ==========================================
+# ==================================================
 
 @app.route("/health")
 def health():
@@ -663,9 +734,9 @@ def health():
     })
 
 
-# ==========================================
+# ==================================================
 # RUN APPLICATION
-# ==========================================
+# ==================================================
 
 if __name__ == "__main__":
 
