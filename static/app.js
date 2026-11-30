@@ -1,9 +1,8 @@
-
 document.addEventListener("DOMContentLoaded", () => {
 
-    // -----------------------------------
+    // ===================================
     // ELEMENTS
-    // -----------------------------------
+    // ===================================
 
     const roughPrompt = document.getElementById("roughPrompt");
     const completedPrompt = document.getElementById("completedPrompt");
@@ -39,49 +38,37 @@ document.addEventListener("DOMContentLoaded", () => {
     const rangeValue = document.getElementById("rangeValue");
 
 
-    // -----------------------------------
-    // SAFE JSON RESPONSE HANDLER
-    // -----------------------------------
+    // ===================================
+    // SAFE JSON HANDLER
+    // ===================================
 
     async function getJSONResponse(response) {
 
-        const contentType = response.headers.get("content-type") || "";
+        const contentType =
+            response.headers.get("content-type") || "";
 
         const responseText = await response.text();
 
         if (!contentType.includes("application/json")) {
 
-            console.error("Non-JSON response:", responseText);
+            console.error("Server response:", responseText);
 
             throw new Error(
-                `Server returned HTML instead of JSON. HTTP ${response.status}. ` +
-                `Response: ${responseText.slice(0, 250)}`
+                `Server returned HTML instead of JSON. HTTP ${response.status}.`
             );
 
         }
 
-        let data;
-
-        try {
-
-            data = JSON.parse(responseText);
-
-        } catch (error) {
-
-            console.error("Invalid JSON:", responseText);
-
-            throw new Error("Server returned invalid JSON.");
-
-        }
+        const data = JSON.parse(responseText);
 
         return data;
 
     }
 
 
-    // -----------------------------------
+    // ===================================
     // GEMINI PROMPT COMPLETION
-    // -----------------------------------
+    // ===================================
 
     completePromptBtn.addEventListener("click", async () => {
 
@@ -100,7 +87,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         completePromptBtn.textContent = "Generating...";
 
-        completionStatus.textContent = "Connecting to Gemini...";
+        completionStatus.textContent =
+            "Connecting to Gemini...";
+
 
         try {
 
@@ -113,12 +102,16 @@ document.addEventListener("DOMContentLoaded", () => {
                 },
 
                 body: JSON.stringify({
+
                     prompt: prompt
+
                 })
 
             });
 
+
             const data = await getJSONResponse(response);
+
 
             if (!response.ok || !data.success) {
 
@@ -127,6 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
             }
+
 
             completedPrompt.value = data.completed_prompt;
 
@@ -137,7 +131,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         catch (error) {
 
-            console.error("Gemini Error:", error);
+            console.error("Gemini error:", error);
 
             completionStatus.textContent = error.message;
 
@@ -147,16 +141,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
             completePromptBtn.disabled = false;
 
-            completePromptBtn.textContent = "✨ Complete Prompt";
+            completePromptBtn.textContent =
+                "✨ Complete Prompt";
 
         }
 
     });
 
 
-    // -----------------------------------
+    // ===================================
     // SEND GEMINI OUTPUT TO V4
-    // -----------------------------------
+    // ===================================
 
     sendToCompressor.addEventListener("click", () => {
 
@@ -191,43 +186,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // -----------------------------------
-    // FIND VALUE IN OBJECT
-    // -----------------------------------
-
-    function findValue(obj, keys) {
-
-        if (!obj || typeof obj !== "object") {
-
-            return undefined;
-
-        }
-
-        for (const key of keys) {
-
-            if (
-                obj[key] !== undefined &&
-                obj[key] !== null
-            ) {
-
-                return obj[key];
-
-            }
-
-        }
-
-        return undefined;
-
-    }
-
-
-    // -----------------------------------
-    // V4 RESPONSE NORMALIZATION
-    // -----------------------------------
+    // ===================================
+    // NORMALIZE V4 RESPONSE
+    // ===================================
 
     function normalizeResult(result, depth = 0) {
 
-        if (depth > 5) {
+        if (depth > 6) {
 
             return {
                 compressed: null
@@ -251,34 +216,43 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (Array.isArray(result)) {
 
-            // Find the compressed text in the first
-            // available string or nested object.
+            // Common Gradio output order:
+            // compressed text, original tokens,
+            // compressed tokens, compression ratio.
+
+            if (
+                typeof result[0] === "string" &&
+                result[0].trim()
+            ) {
+
+                return {
+
+                    compressed: result[0],
+
+                    original: result[1],
+
+                    compressedTokens: result[2],
+
+                    ratio: result[3]
+
+                };
+
+            }
+
 
             for (const item of result) {
 
-                if (typeof item === "string" && item.trim()) {
+                const nested = normalizeResult(
+                    item,
+                    depth + 1
+                );
 
-                    return {
-                        compressed: item
-                    };
+                if (
+                    typeof nested.compressed === "string" &&
+                    nested.compressed.trim()
+                ) {
 
-                }
-
-                if (item && typeof item === "object") {
-
-                    const nestedResult = normalizeResult(
-                        item,
-                        depth + 1
-                    );
-
-                    if (
-                        typeof nestedResult.compressed === "string" &&
-                        nestedResult.compressed.trim()
-                    ) {
-
-                        return nestedResult;
-
-                    }
+                    return nested;
 
                 }
 
@@ -295,78 +269,53 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (result && typeof result === "object") {
 
-            // Directly check common compressed output fields.
+            // Detect error
 
-            const compressed = findValue(result, [
+            if (result.success === false) {
 
-                "compressed_prompt",
+                throw new Error(
+                    result.error || "V4 compression failed."
+                );
 
-                "compressed_text",
-
-                "compressed",
-
-                "compressed_output",
-
-                "output",
-
-                "text",
-
-                "generated_text"
-
-            ]);
+            }
 
 
-            const original = findValue(result, [
-
-                "original_tokens",
-
-                "original_token_count",
-
-                "originalTokens"
-
-            ]);
+            const compressed =
+                result.compressed_prompt ??
+                result.compressed_text ??
+                result.compressed ??
+                result.output_text ??
+                result.generated_text ??
+                result.text;
 
 
-            const compressedTokens = findValue(result, [
-
-                "compressed_tokens",
-
-                "compressed_token_count",
-
-                "compressedTokens"
-
-            ]);
-
-
-            const ratio = findValue(result, [
-
-                "compression_ratio",
-
-                "ratio",
-
-                "compressionRatio"
-
-            ]);
-
-
-            if (typeof compressed === "string" && compressed.trim()) {
+            if (
+                typeof compressed === "string" &&
+                compressed.trim()
+            ) {
 
                 return {
 
                     compressed: compressed,
 
-                    original: original,
+                    original:
+                        result.original_tokens ??
+                        result.original_token_count,
 
-                    compressedTokens: compressedTokens,
+                    compressedTokens:
+                        result.compressed_tokens ??
+                        result.compressed_token_count,
 
-                    ratio: ratio
+                    ratio:
+                        result.compression_ratio ??
+                        result.ratio
 
                 };
 
             }
 
 
-            // Handle Gradio nested response structures.
+            // Nested response
 
             if (result.data !== undefined) {
 
@@ -387,28 +336,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
             }
 
-
-            if (result.output !== undefined) {
-
-                return normalizeResult(
-                    result.output,
-                    depth + 1
-                );
-
-            }
-
-
-            // Gradio file or component response.
-
-            if (result.path || result.url) {
-
-                console.warn(
-                    "Gradio returned a file/component response:",
-                    result
-                );
-
-            }
-
         }
 
 
@@ -419,15 +346,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    // -----------------------------------
-    // V4 COMPRESSOR
-    // -----------------------------------
+    // ===================================
+    // LLMLINGUA V4 COMPRESSION
+    // ===================================
 
     compressBtn.addEventListener("click", async () => {
 
         const prompt = promptInput.value.trim();
 
-        const targetReduction = Number(compressionRange.value);
+        const targetReduction =
+            Number(compressionRange.value);
 
 
         if (!prompt) {
@@ -457,9 +385,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: "POST",
 
                 headers: {
-
                     "Content-Type": "application/json"
-
                 },
 
                 body: JSON.stringify({
@@ -476,6 +402,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await getJSONResponse(response);
 
 
+            // Check backend errors
+
             if (!response.ok || !data.success) {
 
                 throw new Error(
@@ -488,6 +416,8 @@ document.addEventListener("DOMContentLoaded", () => {
             console.log("Complete V4 response:", data);
 
 
+            // Extract compressed output
+
             const result = normalizeResult(data.data);
 
 
@@ -497,27 +427,24 @@ document.addEventListener("DOMContentLoaded", () => {
             ) {
 
                 console.error(
-                    "Could not identify compressed output:",
+                    "Unexpected V4 response:",
                     data
                 );
 
                 throw new Error(
-                    "V4 returned an unexpected response format. Check the browser console."
+                    "V4 returned an unexpected response format."
                 );
 
             }
 
 
-            // --------------------------------
-            // DISPLAY COMPRESSED PROMPT
-            // --------------------------------
+            // Display compressed prompt
 
-            compressedText.textContent = result.compressed;
+            compressedText.textContent =
+                result.compressed;
 
 
-            // --------------------------------
-            // DISPLAY TOKEN STATISTICS
-            // --------------------------------
+            // Display statistics
 
             originalTokens.textContent =
                 result.original ?? "--";
@@ -529,9 +456,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 result.ratio ?? "--";
 
 
-            // --------------------------------
-            // UPDATE RESULT UI
-            // --------------------------------
+            // Update UI
 
             emptyState.hidden = true;
 
@@ -546,9 +471,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         catch (error) {
 
-            console.error("Compression Error:", error);
+            console.error("Compression error:", error);
 
-            statusMessage.textContent = error.message;
+            statusMessage.textContent =
+                error.message;
 
             resultBadge.textContent = "ERROR";
 
@@ -558,16 +484,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
             compressBtn.disabled = false;
 
-            buttonLabel.textContent = "⚡ Compress with V4";
+            buttonLabel.textContent =
+                "⚡ Compress with V4";
 
         }
 
     });
 
 
-    // -----------------------------------
+    // ===================================
     // COMPRESSION RANGE
-    // -----------------------------------
+    // ===================================
 
     compressionRange.addEventListener("input", () => {
 
@@ -577,9 +504,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // -----------------------------------
+    // ===================================
     // COPY COMPRESSED PROMPT
-    // -----------------------------------
+    // ===================================
 
     copyButton.addEventListener("click", async () => {
 
@@ -595,8 +522,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
         catch (error) {
 
-            console.error("Copy Error:", error);
-
             copyStatus.textContent =
                 "Unable to copy.";
 
@@ -605,9 +530,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 
-    // -----------------------------------
+    // ===================================
     // CLEAR COMPRESSOR
-    // -----------------------------------
+    // ===================================
 
     clearButton.addEventListener("click", () => {
 
@@ -632,6 +557,5 @@ document.addEventListener("DOMContentLoaded", () => {
         copyStatus.textContent = "";
 
     });
-
 
 });
