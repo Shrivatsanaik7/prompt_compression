@@ -1,44 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <meta name="theme-color" content="#f5f7f1">
     <title>Prompt Engineering Studio | LLMLingua V4</title>
-
-    <link rel="stylesheet" href="/static/styles.css">
-
-    <script src="/static/app.js" defer></script>
+    <link rel="stylesheet" href="/static/styles.css?v=3">
+    <script src="/static/app.js?v=3" defer></script>
 </head>
-
 <body>
 
 <header class="navbar">
-
-    <div class="logo">
+    <a class="logo" href="#top">
         <span class="logo-icon">✦</span>
         Prompt Studio
         <span class="version">V4</span>
-    </div>
+    </a>
 
-    <nav>
+    <nav aria-label="Main navigation">
         <a href="#workspace">Workspace</a>
-        <a href="#about">About</a>
+        <a href="#library">Prompt Library</a>
+        <a href="#analytics">Analytics</a>
     </nav>
 
-    <div class="status">
-        <span class="status-dot"></span>
-        AI Systems Ready
-    </div>
+    <div class="header-actions">
+        <span class="status">
+            <span class="status-dot"></span>
+            AI Systems Ready
+        </span>
 
+        <button id="themeToggle" class="theme-toggle" type="button">
+            🌙 Dark
+        </button>
+    </div>
 </header>
 
 
-<main>
+<main id="top">
+
+    <!-- HERO -->
 
     <section class="hero">
-
         <div class="hero-label">
             AI PROMPT ENGINEERING PLATFORM
         </div>
@@ -49,33 +51,82 @@
         </h1>
 
         <p>
-            Transform simple project ideas into detailed prompts
-            and optimize them using your fine-tuned LLMLingua V4 model.
+            Transform project ideas into focused prompts,
+            inspect their quality, compress them with your
+            fine-tuned LLMLingua V4 model, and keep useful
+            work in your local prompt library.
         </p>
-
     </section>
 
 
+    <!-- MAIN WORKSPACE -->
+
     <section class="workspace" id="workspace">
 
-        <!-- LEFT PANEL: GEMINI -->
 
-        <div class="panel">
+        <!-- GEMINI PROMPT COMPLETER -->
+
+        <section class="panel" aria-labelledby="completerTitle">
 
             <div class="panel-header">
-
                 <div>
                     <span class="panel-number">01</span>
-                    <h2>Prompt Completer</h2>
-                    <p>Expand your rough idea into a detailed prompt.</p>
+
+                    <h2 id="completerTitle">
+                        Prompt Completer
+                    </h2>
+
+                    <p>
+                        Expand a rough idea into a concise,
+                        implementation-ready prompt.
+                    </p>
                 </div>
 
                 <span class="model-tag gemini-tag">
                     GEMINI FLASH
                 </span>
+            </div>
+
+
+            <!-- PROMPT TEMPLATES -->
+
+            <div class="tool-card">
+
+                <div class="tool-card-heading">
+                    <div>
+                        <strong>Prompt templates</strong>
+                        <small>
+                            Start with a project-specific idea.
+                        </small>
+                    </div>
+                </div>
+
+                <div class="template-row">
+
+                    <select id="templateSelect">
+                        <option value="">Choose a template...</option>
+                        <option value="robotics">Robotics / ROS 2</option>
+                        <option value="computerVision">Computer vision</option>
+                        <option value="machineLearning">Machine learning</option>
+                        <option value="deepLearning">Deep learning</option>
+                        <option value="webDevelopment">Web development</option>
+                        <option value="python">Python application</option>
+                        <option value="dataAnalytics">Data analytics</option>
+                    </select>
+
+                    <button
+                        id="applyTemplateBtn"
+                        class="small-button"
+                        type="button">
+                        Use template
+                    </button>
+
+                </div>
 
             </div>
 
+
+            <!-- ROUGH PROMPT -->
 
             <label for="roughPrompt">
                 YOUR PROJECT IDEA
@@ -83,53 +134,166 @@
 
             <textarea
                 id="roughPrompt"
-                placeholder="Example: Build a face mask detection system using YOLO..."
-            ></textarea>
+                placeholder="Example: Build a face mask detection system using YOLO...">
+            </textarea>
+
+            <div class="field-meta">
+                <span id="roughTokenCount">
+                    Approx. 0 tokens
+                </span>
+
+                <span>
+                    Token count is an estimate
+                </span>
+            </div>
 
 
-            <button id="completePromptBtn" class="primary-button">
+            <button
+                id="completePromptBtn"
+                class="primary-button"
+                type="button">
+
                 <span id="completeButtonText">
                     ✨ Complete Prompt
                 </span>
+
             </button>
 
 
             <div class="divider"></div>
 
 
-            <div class="output-heading">
-                <h3>Completed Prompt</h3>
-                <span class="output-label">EDITABLE</span>
-            </div>
+            <!-- COMPLETED PROMPT -->
 
+            <div class="output-heading">
+
+                <h3>Completed Prompt</h3>
+
+                <span class="output-label">
+                    EDITABLE
+                </span>
+
+            </div>
 
             <textarea
                 id="completedPrompt"
                 class="output-area"
-                placeholder="Your detailed prompt will appear here..."
-            ></textarea>
+                placeholder="Your detailed prompt will appear here...">
+            </textarea>
+
+            <div class="field-meta">
+
+                <span id="completedTokenCount">
+                    Approx. 0 tokens
+                </span>
+
+                <span id="completedWordCount">
+                    0 words
+                </span>
+
+            </div>
 
 
-            <button id="sendToCompressor" class="secondary-button">
-                Send to V4 Compressor →
-            </button>
+            <!-- QUALITY ANALYZER -->
+
+            <div class="quality-card">
+
+                <div class="quality-topline">
+
+                    <strong>
+                        Prompt quality analyzer
+                    </strong>
+
+                    <strong id="qualityScore">
+                        — / 100
+                    </strong>
+
+                </div>
+
+                <div class="quality-track">
+                    <div
+                        id="qualityBar"
+                        class="quality-fill">
+                    </div>
+                </div>
+
+                <p id="qualityFeedback">
+                    Generate or enter a prompt to see a local quality estimate.
+                </p>
+
+                <small>
+                    Heuristic estimate based on clarity, technical detail,
+                    goals and constraints—not an AI evaluation.
+                </small>
+
+            </div>
 
 
-            <p id="completionStatus" class="status-message"></p>
+            <!-- BUTTONS -->
 
-        </div>
+            <div class="button-row">
+
+                <button
+                    id="sendToCompressor"
+                    class="secondary-button"
+                    type="button">
+                    Send to V4 Compressor →
+                </button>
+
+                <button
+                    id="savePromptBtn"
+                    class="outline-button"
+                    type="button">
+                    ☆ Save to Library
+                </button>
+
+            </div>
 
 
-        <!-- RIGHT PANEL: EXISTING LLMLINGUA V4 -->
+            <div class="button-row compact-row">
 
-        <div class="panel">
+                <button
+                    id="downloadCompletedTxt"
+                    class="text-button"
+                    type="button">
+                    Download TXT
+                </button>
+
+                <button
+                    id="downloadCompletedMd"
+                    class="text-button"
+                    type="button">
+                    Download Markdown
+                </button>
+
+            </div>
+
+            <p
+                id="completionStatus"
+                class="status-message"
+                aria-live="polite">
+            </p>
+
+        </section>
+
+
+
+        <!-- LLMLINGUA V4 COMPRESSOR -->
+
+        <section class="panel" aria-labelledby="compressorTitle">
 
             <div class="panel-header">
 
                 <div>
                     <span class="panel-number">02</span>
-                    <h2>Prompt Compressor</h2>
-                    <p>Optimize your prompt using your fine-tuned model.</p>
+
+                    <h2 id="compressorTitle">
+                        Prompt Compressor
+                    </h2>
+
+                    <p>
+                        Optimize your prompt using your fine-tuned model.
+                    </p>
                 </div>
 
                 <span class="model-tag v4-tag">
@@ -139,22 +303,51 @@
             </div>
 
 
+            <!-- INPUT PROMPT -->
+
             <label for="promptInput">
                 INPUT PROMPT
             </label>
 
             <textarea
                 id="promptInput"
-                placeholder="Enter your own prompt or receive one from Gemini..."
-            ></textarea>
+                placeholder="Enter your own prompt or receive one from Gemini...">
+            </textarea>
 
+
+            <div class="field-meta">
+
+                <span id="inputTokenCount">
+                    Approx. 0 / 512 tokens
+                </span>
+
+                <span id="inputWordCount">
+                    0 words
+                </span>
+
+            </div>
+
+
+            <div
+                id="tokenWarning"
+                class="warning-message"
+                role="status"
+                hidden>
+            </div>
+
+
+            <!-- COMPRESSION LEVEL -->
 
             <div class="range-header">
+
                 <label for="compressionRange">
                     COMPRESSION LEVEL
                 </label>
 
-                <span id="rangeValue">30%</span>
+                <span id="rangeValue">
+                    30%
+                </span>
+
             </div>
 
 
@@ -169,7 +362,10 @@
             </select>
 
 
-            <button id="compressBtn" class="primary-button">
+            <button
+                id="compressBtn"
+                class="primary-button"
+                type="button">
 
                 <span class="button-label">
                     ⚡ Compress with V4
@@ -181,11 +377,15 @@
             <div class="divider"></div>
 
 
+            <!-- COMPRESSED OUTPUT -->
+
             <div class="output-heading">
 
                 <h3>Compressed Prompt</h3>
 
-                <span id="resultBadge" class="output-label">
+                <span
+                    id="resultBadge"
+                    class="output-label">
                     WAITING
                 </span>
 
@@ -201,52 +401,254 @@
 
                 <pre id="compressedText"></pre>
 
-                <button id="copyButton" class="secondary-button">
-                    Copy Compressed Prompt
-                </button>
 
-                <span id="copyStatus"></span>
+                <div class="button-row">
+
+                    <button
+                        id="copyButton"
+                        class="secondary-button"
+                        type="button">
+                        Copy Compressed Prompt
+                    </button>
+
+                    <button
+                        id="downloadCompressedTxt"
+                        class="outline-button"
+                        type="button">
+                        Download TXT
+                    </button>
+
+                </div>
+
+
+                <span
+                    id="copyStatus"
+                    class="copy-status"
+                    aria-live="polite">
+                </span>
+
+
+                <!-- STATISTICS -->
 
                 <div class="statistics">
 
                     <div>
                         <span>Original Tokens</span>
-                        <strong id="originalTokens">--</strong>
+                        <strong id="originalTokens">—</strong>
                     </div>
 
                     <div>
                         <span>Compressed Tokens</span>
-                        <strong id="compressedTokens">--</strong>
+                        <strong id="compressedTokens">—</strong>
                     </div>
 
                     <div>
                         <span>Compression Ratio</span>
-                        <strong id="compressionRatio">--</strong>
+                        <strong id="compressionRatio">—</strong>
                     </div>
+
+                </div>
+
+
+                <!-- BEFORE / AFTER COMPARISON -->
+
+                <div class="comparison-card">
+
+                    <div class="comparison-heading">
+
+                        <strong>
+                            Before / After comparison
+                        </strong>
+
+                        <span id="comparisonSavings">
+                            Local estimate
+                        </span>
+
+                    </div>
+
+
+                    <div class="comparison-grid">
+
+                        <div>
+
+                            <span class="comparison-label">
+                                ORIGINAL INPUT
+                            </span>
+
+                            <pre id="originalCompare"></pre>
+
+                        </div>
+
+
+                        <div>
+
+                            <span class="comparison-label">
+                                COMPRESSED OUTPUT
+                            </span>
+
+                            <pre id="compressedCompare"></pre>
+
+                        </div>
+
+                    </div>
+
+
+                    <button
+                        id="downloadReportBtn"
+                        class="text-button"
+                        type="button">
+                        Download comparison report
+                    </button>
 
                 </div>
 
             </div>
 
 
-            <button id="clearButton" class="clear-button">
+            <button
+                id="clearButton"
+                class="clear-button"
+                type="button">
                 Clear Compressor
             </button>
 
-            <p id="statusMessage" class="status-message"></p>
+
+            <p
+                id="statusMessage"
+                class="status-message"
+                aria-live="polite">
+            </p>
+
+        </section>
+
+    </section>
+
+
+
+    <!-- PROMPT LIBRARY -->
+
+    <section class="support-section" id="library">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="panel-number">03</span>
+
+                <h2>Prompt Library & History</h2>
+
+                <p>
+                    Recent generations, compressions and prompts you save.
+                    Stored in this browser only.
+                </p>
+            </div>
+
+            <button
+                id="clearHistoryBtn"
+                class="outline-button"
+                type="button">
+                Clear history
+            </button>
+
+        </div>
+
+
+        <div
+            id="historyEmpty"
+            class="empty-state small-empty">
+            Your prompt activity will appear here.
+        </div>
+
+
+        <div
+            id="historyList"
+            class="history-list">
+        </div>
+
+    </section>
+
+
+
+    <!-- ANALYTICS -->
+
+    <section class="support-section" id="analytics">
+
+        <div class="section-heading">
+
+            <div>
+                <span class="panel-number">04</span>
+
+                <h2>Usage Analytics</h2>
+
+                <p>
+                    Browser-local statistics calculated from your saved compression history.
+                </p>
+            </div>
+
+        </div>
+
+
+        <div class="analytics-grid">
+
+            <article class="analytics-card">
+
+                <span>Compression runs</span>
+
+                <strong id="analyticsRuns">0</strong>
+
+                <small>Total successful V4 runs</small>
+
+            </article>
+
+
+            <article class="analytics-card">
+
+                <span>Estimated tokens saved</span>
+
+                <strong id="analyticsTokensSaved">0</strong>
+
+                <small>Based on character-count estimates</small>
+
+            </article>
+
+
+            <article class="analytics-card">
+
+                <span>Average size reduction</span>
+
+                <strong id="analyticsAvgReduction">0%</strong>
+
+                <small>Estimated from input/output length</small>
+
+            </article>
+
+
+            <article class="analytics-card">
+
+                <span>Saved prompts</span>
+
+                <strong id="analyticsSavedPrompts">0</strong>
+
+                <small>Items in your local library</small>
+
+            </article>
 
         </div>
 
     </section>
 
 
+
+    <!-- ABOUT -->
+
     <section class="about" id="about">
 
         <h2>Two AI Systems. One Workflow.</h2>
 
         <p>
-            Gemini Flash improves and expands your project instructions.
-            LLMLingua V4 compresses the resulting prompt to reduce token usage.
+            Gemini helps shape project instructions.
+            Your fine-tuned LLMLingua V4 model compresses
+            prompts to reduce token usage. Supporting tools
+            help you evaluate, compare, save and export your work.
         </p>
 
     </section>
@@ -257,6 +659,14 @@
 <footer>
     Prompt Engineering Studio · Powered by Gemini Flash and LLMLingua V4
 </footer>
+
+
+<div
+    id="toast"
+    class="toast"
+    role="status"
+    aria-live="polite">
+</div>
 
 </body>
 </html>
