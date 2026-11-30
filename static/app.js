@@ -1,3 +1,4 @@
+
 document.addEventListener("DOMContentLoaded", () => {
 
     // -----------------------------------
@@ -50,28 +51,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!contentType.includes("application/json")) {
 
-            console.error("Non-JSON server response:", responseText);
+            console.error("Non-JSON response:", responseText);
 
             throw new Error(
                 `Server returned HTML instead of JSON. HTTP ${response.status}. ` +
-                `Check Render logs. Response: ${responseText.slice(0, 200)}`
+                `Response: ${responseText.slice(0, 250)}`
             );
 
         }
+
+        let data;
 
         try {
 
-            return JSON.parse(responseText);
+            data = JSON.parse(responseText);
 
         } catch (error) {
 
-            console.error("Invalid JSON response:", responseText);
+            console.error("Invalid JSON:", responseText);
 
-            throw new Error(
-                "Server returned invalid JSON. Check Render logs."
-            );
+            throw new Error("Server returned invalid JSON.");
 
         }
+
+        return data;
 
     }
 
@@ -115,9 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             });
 
-
             const data = await getJSONResponse(response);
-
 
             if (!response.ok || !data.success) {
 
@@ -126,7 +127,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
 
             }
-
 
             completedPrompt.value = data.completed_prompt;
 
@@ -192,7 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // -----------------------------------
-    // V4 RESPONSE NORMALIZATION
+    // FIND VALUE IN OBJECT
     // -----------------------------------
 
     function findValue(obj, keys) {
@@ -205,7 +205,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         for (const key of keys) {
 
-            if (obj[key] !== undefined && obj[key] !== null) {
+            if (
+                obj[key] !== undefined &&
+                obj[key] !== null
+            ) {
 
                 return obj[key];
 
@@ -218,104 +221,206 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
 
-    function normalizeResult(result) {
+    // -----------------------------------
+    // V4 RESPONSE NORMALIZATION
+    // -----------------------------------
 
-        if (Array.isArray(result)) {
+    function normalizeResult(result, depth = 0) {
+
+        if (depth > 5) {
 
             return {
-
-                compressed: result[0],
-
-                original: result[1],
-
-                compressedTokens: result[2],
-
-                ratio: result[3]
-
+                compressed: null
             };
 
         }
 
+
+        // Direct string
 
         if (typeof result === "string") {
 
             return {
-
                 compressed: result
-
             };
 
         }
 
 
+        // Array response
+
+        if (Array.isArray(result)) {
+
+            // Find the compressed text in the first
+            // available string or nested object.
+
+            for (const item of result) {
+
+                if (typeof item === "string" && item.trim()) {
+
+                    return {
+                        compressed: item
+                    };
+
+                }
+
+                if (item && typeof item === "object") {
+
+                    const nestedResult = normalizeResult(
+                        item,
+                        depth + 1
+                    );
+
+                    if (
+                        typeof nestedResult.compressed === "string" &&
+                        nestedResult.compressed.trim()
+                    ) {
+
+                        return nestedResult;
+
+                    }
+
+                }
+
+            }
+
+            return {
+                compressed: null
+            };
+
+        }
+
+
+        // Object response
+
         if (result && typeof result === "object") {
 
-            const nested = result.data || result.result || result;
+            // Directly check common compressed output fields.
+
+            const compressed = findValue(result, [
+
+                "compressed_prompt",
+
+                "compressed_text",
+
+                "compressed",
+
+                "compressed_output",
+
+                "output",
+
+                "text",
+
+                "generated_text"
+
+            ]);
 
 
-            if (Array.isArray(nested)) {
+            const original = findValue(result, [
 
-                return normalizeResult(nested);
+                "original_tokens",
+
+                "original_token_count",
+
+                "originalTokens"
+
+            ]);
+
+
+            const compressedTokens = findValue(result, [
+
+                "compressed_tokens",
+
+                "compressed_token_count",
+
+                "compressedTokens"
+
+            ]);
+
+
+            const ratio = findValue(result, [
+
+                "compression_ratio",
+
+                "ratio",
+
+                "compressionRatio"
+
+            ]);
+
+
+            if (typeof compressed === "string" && compressed.trim()) {
+
+                return {
+
+                    compressed: compressed,
+
+                    original: original,
+
+                    compressedTokens: compressedTokens,
+
+                    ratio: ratio
+
+                };
 
             }
 
 
-            return {
+            // Handle Gradio nested response structures.
 
-                compressed: findValue(nested, [
+            if (result.data !== undefined) {
 
-                    "compressed_prompt",
+                return normalizeResult(
+                    result.data,
+                    depth + 1
+                );
 
-                    "compressed_text",
+            }
 
-                    "compressed",
 
-                    "output",
+            if (result.result !== undefined) {
 
-                    "text"
+                return normalizeResult(
+                    result.result,
+                    depth + 1
+                );
 
-                ]),
+            }
 
-                original: findValue(nested, [
 
-                    "original_tokens",
+            if (result.output !== undefined) {
 
-                    "original_token_count"
+                return normalizeResult(
+                    result.output,
+                    depth + 1
+                );
 
-                ]),
+            }
 
-                compressedTokens: findValue(nested, [
 
-                    "compressed_tokens",
+            // Gradio file or component response.
 
-                    "compressed_token_count"
+            if (result.path || result.url) {
 
-                ]),
+                console.warn(
+                    "Gradio returned a file/component response:",
+                    result
+                );
 
-                ratio: findValue(nested, [
-
-                    "compression_ratio",
-
-                    "ratio"
-
-                ])
-
-            };
+            }
 
         }
 
 
         return {
-
             compressed: null
-
         };
 
     }
 
 
     // -----------------------------------
-    // EXISTING V4 COMPRESSOR
+    // V4 COMPRESSOR
     // -----------------------------------
 
     compressBtn.addEventListener("click", async () => {
@@ -380,6 +485,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
 
+            console.log("Complete V4 response:", data);
+
+
             const result = normalizeResult(data.data);
 
 
@@ -389,18 +497,27 @@ document.addEventListener("DOMContentLoaded", () => {
             ) {
 
                 console.error(
-                    "Unexpected V4 response:",
+                    "Could not identify compressed output:",
                     data
                 );
 
                 throw new Error(
-                    "Could not identify compressed text in the model response."
+                    "V4 returned an unexpected response format. Check the browser console."
                 );
 
             }
 
 
+            // --------------------------------
+            // DISPLAY COMPRESSED PROMPT
+            // --------------------------------
+
             compressedText.textContent = result.compressed;
+
+
+            // --------------------------------
+            // DISPLAY TOKEN STATISTICS
+            // --------------------------------
 
             originalTokens.textContent =
                 result.original ?? "--";
@@ -411,6 +528,10 @@ document.addEventListener("DOMContentLoaded", () => {
             compressionRatio.textContent =
                 result.ratio ?? "--";
 
+
+            // --------------------------------
+            // UPDATE RESULT UI
+            // --------------------------------
 
             emptyState.hidden = true;
 
@@ -474,6 +595,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         catch (error) {
 
+            console.error("Copy Error:", error);
+
             copyStatus.textContent =
                 "Unable to copy.";
 
@@ -509,5 +632,6 @@ document.addEventListener("DOMContentLoaded", () => {
         copyStatus.textContent = "";
 
     });
+
 
 });
