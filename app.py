@@ -1,15 +1,35 @@
 import os
-
-from flask import Flask, request, jsonify, render_template
+from functools import wraps
+from flask import Flask, request, jsonify, render_template, session, redirect, url_for
+from werkzeug.security import generate_password_hash, check_password_hash
 from google import genai
 from gradio_client import Client
-
-
+from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect
+from dotenv import load_dotenv
+load_dotenv()
 app = Flask(__name__)
-
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or os.urandom(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
 
+# Database Configuration
+os.makedirs(app.instance_path, exist_ok=True)
 
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///users.db"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+csrf = CSRFProtect(app)
+
+db = SQLAlchemy(app)
+# User Model
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    password_hash = db.Column(db.String(256), nullable=False)
+with app.app_context():
+    db.create_all()
 # ==================================================
 # CONFIGURATION
 # ==================================================
@@ -28,12 +48,12 @@ HF_SPACE_API_NAME = os.getenv(
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 
-SPACE_APP_API_KEY = os.getenv("SPACE_APP_API_KEY")
 
 
 # Gemini
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+print("Gemini API key loaded:", bool(GEMINI_API_KEY))
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
@@ -71,6 +91,15 @@ def json_error(message, status=400):
         "error": message
     }), status
 
+
+
+def login_required_api(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if "user_id" not in session:
+            return json_error("Please log in first.", 401)
+        return view(*args, **kwargs)
+    return wrapped_view
 
 def read_prompt_payload():
 
@@ -188,22 +217,82 @@ def gemini_error_response(exc):
 
     return json_error(message, 500)
 
+# ==================================================
+# USER REGISTRATION
+# ==================================================
 
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if not name or not email or not password:
+            return "All fields are required.", 400
+
+        if User.query.filter_by(email=email).first():
+            return "Email already registered.", 409
+
+        user = User(
+            name=name,
+            email=email,
+            password_hash=generate_password_hash(password)
+        )
+
+        db.session.add(user)
+        db.session.commit()
+
+        return "Registration successful!"
+
+    return render_template("register.html")
+# ==================================================
+# USER LOGIN
+# ==================================================
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        user = User.query.filter_by(email=email).first()
+
+        if user and check_password_hash(user.password_hash, password):
+
+            session.clear()
+            session["user_id"] = user.id
+
+            return redirect(url_for("home"))
+
+        return "Invalid email or password.", 401
+
+    return render_template("login.html")
 # ==================================================
 # HOME PAGE
 # ==================================================
 
 @app.route("/")
 def home():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
 
     return render_template("index.html")
-
-
+# USER LOGOUT
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
 # ==================================================
 # EXISTING GEMINI PROMPT COMPLETION
 # ==================================================
 
 @app.route("/api/complete", methods=["POST"])
+@login_required_api
 def complete_prompt():
 
     try:
@@ -286,6 +375,7 @@ USER'S PROJECT IDEA:
 # ==================================================
 
 @app.route("/api/prompt-tools", methods=["POST"])
+@login_required_api
 def prompt_tools():
 
     try:
@@ -587,6 +677,7 @@ SOURCE PROMPT:
 # ==================================================
 
 @app.route("/api/compress", methods=["POST"])
+@login_required_api
 def compress_prompt():
 
     try:
@@ -599,12 +690,7 @@ def compress_prompt():
         )
 
 
-        if not SPACE_APP_API_KEY:
-
-            return json_error(
-                "Hugging Face Space API key is missing in Render.",
-                500
-            )
+        
 
 
         try:
@@ -642,17 +728,10 @@ def compress_prompt():
         # API key, prompt, target reduction.
 
         result = client.predict(
-
-            SPACE_APP_API_KEY,
-
             prompt,
-
             target_reduction,
-
             api_name=HF_SPACE_API_NAME
-
-        )
-
+            )
 
         app.logger.info(
             "Hugging Face response received: %s",
@@ -727,7 +806,7 @@ def health():
 
         "gemini": bool(gemini_client),
 
-        "compressor": bool(SPACE_APP_API_KEY),
+        "compressor": True,
 
         "gemini_model": GEMINI_MODEL
 
