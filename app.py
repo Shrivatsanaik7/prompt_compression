@@ -806,7 +806,7 @@ def health():
 
         "gemini": bool(gemini_client),
 
-        "compressor": bool(SPACE_APP_API_KEY),
+        "compressor": True,
 
         "gemini_model": GEMINI_MODEL
 
