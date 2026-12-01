@@ -3425,3 +3425,77 @@ body.light-theme .auto-fit-undo {
     }
 
 }
+/* AUTHENTICATION PAGES */
+
+.auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 20px;
+    background:
+        radial-gradient(circle at top left, rgba(164,77,241,.13), transparent 35%),
+        radial-gradient(circle at bottom right, rgba(255,120,31,.10), transparent 35%),
+        var(--bg);
+    font-family: 'DM Sans', sans-serif;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 42px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+}
+
+.auth-card h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 30px;
+    color: var(--text);
+    margin-bottom: 10px;
+}
+
+.auth-card p {
+    color: var(--muted);
+    margin-bottom: 28px;
+}
+
+.auth-card label {
+    display: block;
+    color: var(--text);
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.auth-card input {
+    width: 100%;
+    padding: 13px 15px;
+    margin-bottom: 20px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    color: var(--text);
+    outline: none;
+}
+
+.auth-card input:focus {
+    border-color: var(--purple);
+}
+
+.auth-button {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(110deg, var(--purple), var(--orange));
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.auth-card a {
+    color: var(--purple-2);
+    text-decoration: none;
+}

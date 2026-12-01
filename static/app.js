@@ -715,7 +715,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     method: "POST",
 
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content
                     },
 
                     body: JSON.stringify({
@@ -1215,7 +1216,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     method: "POST",
 
                     headers: {
-                        "Content-Type": "application/json"
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content
                     },
 
                     body: JSON.stringify(payload)
@@ -1864,8 +1866,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     method: "POST",
 
                     headers: {
-                        "Content-Type": "application/json"
-                    },
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": document.querySelector('meta[name="csrf-token"]').content},
 
                     body: JSON.stringify({
 
