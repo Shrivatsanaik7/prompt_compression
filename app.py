@@ -1,20 +1,93 @@
+
 import os
 
-from flask import Flask, request, jsonify, render_template
+from flask import (
+    Flask,
+    request,
+    jsonify,
+    render_template,
+    redirect,
+    url_for,
+    flash
+)
+
+from flask_sqlalchemy import SQLAlchemy
+
+from flask_login import (
+    LoginManager,
+    UserMixin,
+    login_user,
+    logout_user,
+    login_required,
+    current_user
+)
+
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
+
 from google import genai
 from gradio_client import Client
 
+
+# ==================================================
+# FLASK APPLICATION
+# ==================================================
 
 app = Flask(__name__)
 
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
 
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+
+database_url = os.environ.get("DATABASE_URL")
+
+if not app.config["SECRET_KEY"]:
+    raise RuntimeError("SECRET_KEY is missing in Render.")
+
+if not database_url:
+    raise RuntimeError("DATABASE_URL is missing in Render.")
+
+# PostgreSQL driver configuration
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace(
+        "postgres://",
+        "postgresql+psycopg://",
+        1
+    )
+
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace(
+        "postgresql://",
+        "postgresql+psycopg://",
+        1
+    )
+
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = True
+
+db = SQLAlchemy(app)
+
 
 # ==================================================
-# CONFIGURATION
+# LOGIN CONFIGURATION
 # ==================================================
 
-# Hugging Face
+login_manager = LoginManager()
+login_manager.init_app(app)
+
+login_manager.login_view = "login"
+login_manager.login_message = "Please log in to continue."
+
+
+# ==================================================
+# API CONFIGURATION
+# ==================================================
 
 HF_SPACE_ID = os.getenv(
     "HF_SPACE_ID",
@@ -29,9 +102,6 @@ HF_SPACE_API_NAME = os.getenv(
 HF_TOKEN = os.getenv("HF_TOKEN")
 
 SPACE_APP_API_KEY = os.getenv("SPACE_APP_API_KEY")
-
-
-# Gemini
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
@@ -61,11 +131,58 @@ gemini_client = (
 
 
 # ==================================================
+# USER DATABASE MODEL
+# ==================================================
+
+class User(UserMixin, db.Model):
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    name = db.Column(
+        db.String(100),
+        nullable=False
+    )
+
+    email = db.Column(
+        db.String(150),
+        unique=True,
+        nullable=False,
+        index=True
+    )
+
+    password_hash = db.Column(
+        db.String(256),
+        nullable=False
+    )
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(
+            self.password_hash,
+            password
+        )
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id))
+
+
+# Create database tables
+with app.app_context():
+    db.create_all()
+
+
+# ==================================================
 # COMMON HELPERS
 # ==================================================
 
 def json_error(message, status=400):
-
     return jsonify({
         "success": False,
         "error": message
@@ -90,7 +207,6 @@ def read_prompt_payload():
         raise ValueError("Please enter a prompt.")
 
     if len(prompt) > MAX_PROMPT_CHARS:
-
         raise ValueError(
             f"Prompt is too long. Maximum is {MAX_PROMPT_CHARS:,} characters."
         )
@@ -102,44 +218,29 @@ def read_prompt_payload():
 # GEMINI GENERATION HELPER
 # ==================================================
 
-def generate_with_gemini(
-    instruction,
-    max_output_tokens=700
-):
+def generate_with_gemini(instruction, max_output_tokens=700):
 
     if not gemini_client:
-
         raise RuntimeError(
             "Gemini API key is not configured in Render."
         )
 
     response = gemini_client.interactions.create(
-
         model=GEMINI_MODEL,
-
         input=instruction,
-
         generation_config={
-
             "thinking_level": "low",
-
             "max_output_tokens": max_output_tokens
-
         },
-
         timeout=GEMINI_TIMEOUT_MS,
-
         automatic_continuation=False
-
     )
 
     result = (
-        getattr(response, "output_text", None)
-        or ""
+        getattr(response, "output_text", None) or ""
     ).strip()
 
     if not result:
-
         raise RuntimeError(
             "Gemini returned an empty response."
         )
@@ -154,15 +255,11 @@ def generate_with_gemini(
 def gemini_error_response(exc):
 
     message = str(exc)
-
     lowered = message.lower()
 
-    app.logger.exception(
-        "Gemini request failed."
-    )
+    app.logger.exception("Gemini request failed.")
 
     if "503" in message or "unavailable" in lowered:
-
         return json_error(
             "Gemini is temporarily busy. Please try again.",
             503
@@ -173,14 +270,12 @@ def gemini_error_response(exc):
         or "resource_exhausted" in lowered
         or "quota" in lowered
     ):
-
         return json_error(
             "Gemini API quota exceeded. Check your Google AI Studio quota.",
             429
         )
 
     if "timeout" in lowered or "timed out" in lowered:
-
         return json_error(
             "Gemini took too long to respond. Please try again.",
             504
@@ -190,20 +285,135 @@ def gemini_error_response(exc):
 
 
 # ==================================================
+# USER REGISTRATION
+# ==================================================
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if not name or not email or not password:
+            flash("Please complete all fields.")
+            return redirect(url_for("register"))
+
+        if len(name) > 100 or len(email) > 150:
+            flash("Name or email is too long.")
+            return redirect(url_for("register"))
+
+        if "@" not in email or "." not in email:
+            flash("Enter a valid email address.")
+            return redirect(url_for("register"))
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.")
+            return redirect(url_for("register"))
+
+        existing_user = User.query.filter_by(
+            email=email
+        ).first()
+
+        if existing_user:
+            flash("An account with this email already exists.")
+            return redirect(url_for("register"))
+
+        user = User(
+            name=name,
+            email=email
+        )
+
+        user.set_password(password)
+
+        db.session.add(user)
+        db.session.commit()
+
+        login_user(user)
+
+        return redirect(url_for("home"))
+
+    return render_template("register.html")
+
+
+# ==================================================
+# USER LOGIN
+# ==================================================
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        user = User.query.filter_by(
+            email=email
+        ).first()
+
+        if user and user.check_password(password):
+            login_user(user)
+            return redirect(url_for("home"))
+
+        flash("Incorrect email or password.")
+
+    return render_template("login.html")
+
+
+# ==================================================
+# USER LOGOUT
+# ==================================================
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+
+    logout_user()
+
+    return redirect(url_for("login"))
+
+
+# ==================================================
+# UNAUTHORIZED REQUEST HANDLER
+# ==================================================
+
+@login_manager.unauthorized_handler
+def unauthorized():
+
+    if request.path.startswith("/api/"):
+        return jsonify({
+            "success": False,
+            "error": "Please log in to use this feature."
+        }), 401
+
+    return redirect(url_for("login"))
+
+
+# ==================================================
 # HOME PAGE
 # ==================================================
 
 @app.route("/")
+@login_required
 def home():
-
     return render_template("index.html")
 
 
 # ==================================================
-# EXISTING GEMINI PROMPT COMPLETION
+# GEMINI PROMPT COMPLETION
 # ==================================================
 
 @app.route("/api/complete", methods=["POST"])
+@login_required
 def complete_prompt():
 
     try:
@@ -211,7 +421,6 @@ def complete_prompt():
         _, prompt = read_prompt_payload()
 
         instruction = f"""
-
 You are an expert AI prompt engineer.
 
 Transform the user's short project idea into
@@ -244,7 +453,6 @@ Return only the completed prompt.
 USER'S PROJECT IDEA:
 
 {prompt}
-
 """
 
         app.logger.info(
@@ -261,23 +469,15 @@ USER'S PROJECT IDEA:
         )
 
         return jsonify({
-
             "success": True,
-
             "completed_prompt": completed_prompt,
-
             "model": GEMINI_MODEL
-
         })
 
-
     except ValueError as exc:
-
         return json_error(str(exc), 400)
 
-
     except Exception as exc:
-
         return gemini_error_response(exc)
 
 
@@ -286,6 +486,7 @@ USER'S PROJECT IDEA:
 # ==================================================
 
 @app.route("/api/prompt-tools", methods=["POST"])
+@login_required
 def prompt_tools():
 
     try:
@@ -293,43 +494,32 @@ def prompt_tools():
         data, prompt = read_prompt_payload()
 
         action = data.get("action", "")
-
         language = data.get("language", "English")
 
-
         allowed_actions = {
-
             "improve",
             "shorten",
             "fit",
             "translate",
             "variations"
-
         }
 
         if action not in allowed_actions:
-
             return json_error(
                 "Unsupported prompt tool action.",
                 400
             )
 
-
-        # ------------------------------------------
         # PROMPT IMPROVER
-        # ------------------------------------------
-
         if action == "improve":
 
             instruction = f"""
-
 You are an expert prompt engineer.
 
 Improve the following prompt without changing
 its original intention.
 
 Improve:
-
 - Clarity
 - Specificity
 - Technical accuracy
@@ -337,7 +527,6 @@ Improve:
 - Instructions
 
 Preserve:
-
 - Technical terms
 - Numbers
 - Conditions
@@ -353,33 +542,25 @@ Return only the improved prompt.
 SOURCE PROMPT:
 
 {prompt}
-
 """
 
             max_tokens = 650
 
-
-        # ------------------------------------------
         # PROMPT SHORTENER
-        # ------------------------------------------
-
         elif action == "shorten":
 
             instruction = f"""
-
 You are a precision prompt editor.
 
 Shorten the following prompt.
 
 Remove:
-
 - Repetition
 - Filler words
 - Unnecessary explanations
 - Redundant instructions
 
 Preserve:
-
 - Original intention
 - Technical terminology
 - Numbers
@@ -396,20 +577,14 @@ Return only the shortened prompt.
 SOURCE PROMPT:
 
 {prompt}
-
 """
 
             max_tokens = 500
 
-
-        # ------------------------------------------
         # AUTO-FIT TO V4
-        # ------------------------------------------
-
         elif action == "fit":
 
             instruction = f"""
-
 You are a precision prompt editor preparing
 input for an AI model with a strict 512-token limit.
 
@@ -437,16 +612,11 @@ Return only the rewritten prompt.
 SOURCE PROMPT:
 
 {prompt}
-
 """
 
             max_tokens = 320
 
-
-        # ------------------------------------------
         # PROMPT TRANSLATOR
-        # ------------------------------------------
-
         elif action == "translate":
 
             if (
@@ -454,19 +624,15 @@ SOURCE PROMPT:
                 or not language.strip()
                 or len(language) > 60
             ):
-
                 return json_error(
                     "Choose a valid target language.",
                     400
                 )
 
-
             instruction = f"""
-
 Translate the following prompt into {language.strip()}.
 
 Preserve:
-
 - Original meaning
 - Formatting
 - Technical terminology
@@ -487,20 +653,14 @@ Return only the translated prompt.
 SOURCE PROMPT:
 
 {prompt}
-
 """
 
             max_tokens = 900
 
-
-        # ------------------------------------------
         # PROMPT VARIATIONS
-        # ------------------------------------------
-
         else:
 
             instruction = f"""
-
 Generate exactly THREE different versions
 of the following prompt.
 
@@ -514,7 +674,6 @@ VERSION 3:
 Structured and implementation-focused.
 
 All versions must preserve:
-
 - Original goal
 - Facts
 - Technical terms
@@ -535,58 +694,41 @@ Return only the three prompts.
 SOURCE PROMPT:
 
 {prompt}
-
 """
 
             max_tokens = 1200
 
-
-        # ------------------------------------------
         # GEMINI GENERATION
-        # ------------------------------------------
-
         app.logger.info(
             "Starting prompt tool: %s",
             action
         )
 
         result = generate_with_gemini(
-
             instruction,
-
             max_output_tokens=max_tokens
-
         )
 
-
         return jsonify({
-
             "success": True,
-
             "action": action,
-
             "result": result,
-
             "model": GEMINI_MODEL
-
         })
 
-
     except ValueError as exc:
-
         return json_error(str(exc), 400)
 
-
     except Exception as exc:
-
         return gemini_error_response(exc)
 
 
 # ==================================================
-# EXISTING LLMLINGUA V4 COMPRESSION
+# LLMLINGUA V4 COMPRESSION
 # ==================================================
 
 @app.route("/api/compress", methods=["POST"])
+@login_required
 def compress_prompt():
 
     try:
@@ -598,76 +740,53 @@ def compress_prompt():
             30
         )
 
-
         if not SPACE_APP_API_KEY:
-
             return json_error(
                 "Hugging Face Space API key is missing in Render.",
                 500
             )
 
-
         try:
-
             target_reduction = int(target_reduction)
 
         except (TypeError, ValueError):
-
             return json_error(
                 "Compression level must be a number.",
                 400
             )
 
-
         if target_reduction not in [20, 30, 40, 50, 60]:
-
             return json_error(
                 "Invalid compression percentage.",
                 400
             )
 
-
         # Connect to existing Hugging Face Space
-
         client = Client(
-
             HF_SPACE_ID,
-
             hf_token=HF_TOKEN
-
         )
 
-
-        # Existing API argument order is preserved:
+        # Preserve existing API argument order:
         # API key, prompt, target reduction.
-
         result = client.predict(
-
             SPACE_APP_API_KEY,
-
             prompt,
-
             target_reduction,
-
             api_name=HF_SPACE_API_NAME
-
         )
-
 
         app.logger.info(
             "Hugging Face response received: %s",
             str(result)[:1500]
         )
 
-
         # Detect known error envelopes.
-
         if isinstance(result, dict):
 
             nested = result.get("data")
 
             if result.get("success") is False:
-
                 return json_error(
                     result.get(
                         "error",
@@ -676,12 +795,10 @@ def compress_prompt():
                     400
                 )
 
-
             if (
                 isinstance(nested, dict)
                 and nested.get("success") is False
             ):
-
                 return json_error(
                     nested.get(
                         "error",
@@ -690,20 +807,13 @@ def compress_prompt():
                     400
                 )
 
-
         return jsonify({
-
             "success": True,
-
             "data": result
-
         })
 
-
     except ValueError as exc:
-
         return json_error(str(exc), 400)
-
 
     except Exception as exc:
 
@@ -722,15 +832,10 @@ def compress_prompt():
 def health():
 
     return jsonify({
-
         "status": "running",
-
         "gemini": bool(gemini_client),
-
         "compressor": bool(SPACE_APP_API_KEY),
-
         "gemini_model": GEMINI_MODEL
-
     })
 
 
@@ -741,11 +846,7 @@ def health():
 if __name__ == "__main__":
 
     app.run(
-
         host="0.0.0.0",
-
         port=int(os.environ.get("PORT", 5000)),
-
         debug=False
-
     )
