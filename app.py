@@ -1,5 +1,6 @@
 
 import os
+from functools import wraps
 
 from flask import (
     Flask,
@@ -8,7 +9,8 @@ from flask import (
     render_template,
     redirect,
     url_for,
-    flash
+    flash,
+    session
 )
 
 from flask_sqlalchemy import SQLAlchemy
@@ -18,7 +20,6 @@ from flask_login import (
     UserMixin,
     login_user,
     logout_user,
-    login_required,
     current_user
 )
 
@@ -83,6 +84,28 @@ login_manager.init_app(app)
 
 login_manager.login_view = "login"
 login_manager.login_message = "Please log in to continue."
+
+
+# ==================================================
+# LOGIN OR GUEST ACCESS DECORATOR
+# ==================================================
+
+def access_required(view):
+    """Allow authenticated users and temporary guest sessions."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if current_user.is_authenticated or session.get("guest"):
+            return view(*args, **kwargs)
+
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "success": False,
+                "error": "Please log in or continue as guest."
+            }), 401
+
+        return redirect(url_for("login"))
+
+    return wrapped
 
 
 # ==================================================
@@ -292,7 +315,7 @@ def gemini_error_response(exc):
 def register():
 
     if current_user.is_authenticated:
-        return redirect(url_for("home"))
+        return redirect(url_for("workspace"))
 
     if request.method == "POST":
 
@@ -336,7 +359,7 @@ def register():
 
         login_user(user)
 
-        return redirect(url_for("home"))
+        return redirect(url_for("workspace"))
 
     return render_template("register.html")
 
@@ -349,7 +372,7 @@ def register():
 def login():
 
     if current_user.is_authenticated:
-        return redirect(url_for("home"))
+        return redirect(url_for("workspace"))
 
     if request.method == "POST":
 
@@ -362,7 +385,7 @@ def login():
 
         if user and user.check_password(password):
             login_user(user)
-            return redirect(url_for("home"))
+            return redirect(url_for("workspace"))
 
         flash("Incorrect email or password.")
 
@@ -374,12 +397,13 @@ def login():
 # ==================================================
 
 @app.route("/logout", methods=["POST"])
-@login_required
 def logout():
 
-    logout_user()
+    if current_user.is_authenticated:
+        logout_user()
 
-    return redirect(url_for("login"))
+    session.pop("guest", None)
+    return redirect(url_for("home"))
 
 
 # ==================================================
@@ -399,12 +423,34 @@ def unauthorized():
 
 
 # ==================================================
-# HOME PAGE
+# PUBLIC LANDING PAGE
 # ==================================================
 
 @app.route("/")
-@login_required
 def home():
+    return render_template("landing.html")
+
+
+# ==================================================
+# GUEST ACCESS
+# ==================================================
+
+@app.route("/guest")
+def guest():
+    if current_user.is_authenticated:
+        return redirect(url_for("workspace"))
+
+    session["guest"] = True
+    return redirect(url_for("workspace"))
+
+
+# ==================================================
+# PROTECTED WORKSPACE
+# ==================================================
+
+@app.route("/workspace")
+@access_required
+def workspace():
     return render_template("index.html")
 
 
@@ -413,7 +459,7 @@ def home():
 # ==================================================
 
 @app.route("/api/complete", methods=["POST"])
-@login_required
+@access_required
 def complete_prompt():
 
     try:
@@ -486,7 +532,7 @@ USER'S PROJECT IDEA:
 # ==================================================
 
 @app.route("/api/prompt-tools", methods=["POST"])
-@login_required
+@access_required
 def prompt_tools():
 
     try:
@@ -728,7 +774,7 @@ SOURCE PROMPT:
 # ==================================================
 
 @app.route("/api/compress", methods=["POST"])
-@login_required
+@access_required
 def compress_prompt():
 
     try:
