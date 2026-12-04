@@ -64,7 +64,13 @@
                     <i></i> AI systems ready
                 </span>
     <span class="quiet-link">
-        Welcome, {{ current_user.name }}
+        {% if current_user.is_authenticated %}
+            Welcome, {{ current_user.name }}
+        {% elif session.get('guest') %}
+            Welcome, Guest
+        {% else %}
+            Welcome
+        {% endif %}
     </span>
     
     <form method="POST" action="{{ url_for('logout') }}" style="display: inline;">
