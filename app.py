@@ -423,6 +423,73 @@ def unauthorized():
 
 
 # ==================================================
+# ADMIN ACCESS CONFIGURATION
+# ==================================================
+
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+
+        # Must be logged in
+        if not current_user.is_authenticated:
+            return redirect(url_for("login"))
+
+        # Must match configured admin email
+        if (
+            not ADMIN_EMAIL
+            or current_user.email.lower() != ADMIN_EMAIL
+        ):
+            return "Access Denied: Admin only.", 403
+
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+# ==================================================
+# ADMIN DASHBOARD
+# ==================================================
+
+@app.route("/admin")
+@admin_required
+def admin_dashboard():
+
+    users = User.query.order_by(
+        User.id.desc()
+    ).all()
+
+    return render_template(
+        "admin.html",
+        users=users
+    )
+
+
+# ==================================================
+# ADMIN DELETE USER
+# ==================================================
+@app.route("/admin/delete/<int:user_id>", methods=["POST"])
+@admin_required
+def admin_delete_user(user_id):
+
+    user = db.session.get(User, user_id)
+
+    if not user:
+        flash("User not found.")
+        return redirect(url_for("admin_dashboard"))
+
+    if user.email.lower() == ADMIN_EMAIL:
+        flash("You cannot delete the admin account.")
+        return redirect(url_for("admin_dashboard"))
+
+    db.session.delete(user)
+    db.session.commit()
+
+    flash("User deleted successfully.")
+
+    return redirect(url_for("admin_dashboard"))
 # PUBLIC LANDING PAGE
 # ==================================================
 
